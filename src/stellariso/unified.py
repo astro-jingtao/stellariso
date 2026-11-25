@@ -168,9 +168,11 @@ class UnifiedView:
                     f"transformation {spec.transformation!r} of field {name!r} "
                     "is documented but not implemented"
                 ) from None
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore", RuntimeWarning)
-                return fn(values)
+            # numpy computation warnings (overflow etc.) surface to the
+            # caller: an extreme source value's faithful result is the
+            # extreme output, and the accompanying warning is information
+            # for the user, not noise to suppress
+            return fn(values)
         raise NotImplementedError(
             f"origin {spec.origin!r} of field {name!r} is not implemented"
         )
