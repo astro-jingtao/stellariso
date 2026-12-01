@@ -2,6 +2,11 @@
 
 Notable changes, newest first. Format: skill-forge `templates/changelog.md`.
 
+## 2026-12-02
+
+### Changed
+- The padova/1994 derived `phase` now places the RGB tip at the luminosity maximum preceding the largest peak-to-trough drop of the living post-main-sequence rows (the helium-ignition drop) and starts the AGB at the first row of the final run rising 0.5 dex above the post-ignition trough — a threshold calibrated on padova/2000's source-labelled EHeb anchors, an extrapolation below log age 7.8. The former first-completed-dip tip and re-exceed-the-tip onset mislabelled the AGB class in three age regimes at Z >= 0.004; the two-layer reference now carries the per-release phase semantics.
+
 ## 2026-11-17
 
 ### Changed

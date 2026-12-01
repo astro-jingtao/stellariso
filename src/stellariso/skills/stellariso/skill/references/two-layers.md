@@ -55,6 +55,25 @@ back to native data (origin, transformation, units); `iso.has_field`
 checks membership. The unified vocabulary is product-dependent —
 introspect with `sorted(iso.field_specs)`.
 
+### Phase of the legacy Padova archives
+
+Neither Padova archive publishes a per-row phase; `phase` is derived
+(`field_info("phase")` carries the full rule):
+
+- padova/2000 anchors the stage boundaries on the source's own
+  `isochsum.dat` characteristic points — the companion must sit next
+  to `isochron.dat`, or the field raises `SourceUnavailableError`.
+- padova/1994 reads the isochrone's own shape: the RGB tip is the
+  luminosity maximum preceding the largest peak-to-trough drop of the
+  living post-main-sequence rows, and the AGB starts at the first row
+  of the final run rising 0.5 dex above the post-ignition trough — a
+  threshold calibrated on padova/2000's source-labelled anchors and an
+  extrapolation below log age 7.8, where no labelled Padova archive
+  exists (on the youngest isochrones the luminosity never drops and
+  the giant-branch labels are degenerate). The vocabulary carries no
+  subgiant or thermally-pulsing stage; Wolf-Rayet rows and the
+  post-AGB/white-dwarf tail are classified by their own rules.
+
 ## Physical parameters and identity
 
 ```python

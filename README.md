@@ -96,8 +96,8 @@ The legacy Padova archives read the same way — static VizieR catalog
 files, the source's own Z as the composition coordinate ([Fe/H] is
 recorded as a derived parameter, never a selection axis), and phase
 derived per release (the 2000 tables anchored on the source's own
-characteristic points, the 1994 tables through stellariso-derived
-shape rules):
+characteristic points; the 1994 tables through stellariso-derived shape
+rules whose AGB onset is calibrated on the 2000 release's own anchors):
 
 ```python
 p94 = stellariso.construct("padova/1994", paths=["table1", "table2", "..."])
