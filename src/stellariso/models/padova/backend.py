@@ -222,13 +222,15 @@ def _p94_log_surface_gravity(nt: NativeTable) -> np.ndarray:
 
 # Shape-rule constants of the 1994 phase classification (see the registry
 # entry's transformation text for what each one separates). The values are
-# empirical, not source-stated: calibrated once on the full published
-# archive — every block resolves to a consistent stage chain, and
-# Wolf-Rayet rows appear only in the youngest blocks.
+# empirical, not source-stated: the turnoff, mass-drop and Wolf-Rayet
+# constants were calibrated once on the full published archive (every
+# block resolves to a consistent stage chain, Wolf-Rayet rows appear only
+# in the youngest blocks); the AGB-onset rise was calibrated on the
+# source-labelled EHeb anchor of padova/2000.
 _MASS_DROP = 1e-3  # Msun; a current-mass discontinuity of the tables
 _RGB_DROP_LOGF_DEX = 0.3  # RGB->HB drops break the luminosity; AGB->P-AGB do not
-_TIP_DIP_DEX = 0.15  # luminosity fall that identifies the RGB-tip turning point
 _TO_FALL_DEX = 0.1  # Teff fall off the main sequence that identifies the turnoff
+_AGB_ONSET_RISE_DEX = 0.5  # logL rise above the post-ignition trough that starts the AGB
 _WR_MINI = 10.0  # Msun; stripped cores below this are not Wolf-Rayet stars
 
 
@@ -256,19 +258,17 @@ def _p94_phase(nt: NativeTable) -> np.ndarray:
     to = _p94_turnoff(log_teff, first_drop, n)
     if to is None:
         return _unresolved_stages(n)
-    tip = _p94_rgb_tip(log_l, to, pagb_drop, n)
-    cheb_end = _p94_cheb_end(log_l, tip, pagb_drop, n)
-    wd_start = _p94_wd_start(log_teff, pagb_drop)
-
-    stages = _p94_stage_array(
-        log_teff, mini, to=to, tip=tip, cheb_end=cheb_end,
-        pagb_drop=pagb_drop, wd_start=wd_start, n=n,
-    )
-    if tip is None or tip <= to or (
-        cheb_end is not None and cheb_end <= tip
-    ):
+    wr = _p94_wolf_rayet(log_teff, mini, to)
+    giants = _p94_giant_rows(to, wr, pagb_drop, n)
+    if giants.size < 2:
         return _unresolved_stages(n)
-    return stages
+    tip, trough = _p94_rgb_tip_and_trough(log_l, giants)
+    cheb_end = _p94_cheb_end(log_l, giants, tip, trough)
+    wd_start = _p94_wd_start(log_teff, pagb_drop)
+    return _p94_stage_array(
+        to=to, tip=tip, cheb_end=cheb_end, pagb_drop=pagb_drop,
+        wd_start=wd_start, wr=wr, n=n,
+    )
 
 
 def _p94_mass_drops(
@@ -317,38 +317,68 @@ def _p94_turnoff(log_teff: np.ndarray, first_drop: int, n: int) -> int | None:
     return to
 
 
-def _p94_rgb_tip(
-    log_l: np.ndarray, to: int, pagb_drop: int | None, n: int
-) -> int | None:
-    """RGB tip: first luminosity maximum after the turnoff with a real dip.
+def _p94_wolf_rayet(
+    log_teff: np.ndarray, mini: np.ndarray, to: int
+) -> np.ndarray:
+    """Stripped hot massive stars: hotter than the turnoff and massive.
 
-    The fall at the RGB-to-HB transition itself completes it; with no
-    completed fall the running peak is the boundary.
+    Nothing else in these isochrones can be both (blue HB stars stay
+    below _WR_MINI initial mass), so the unified vocabulary's stage for
+    them is assigned outright and the giant-branch rules never read them.
     """
+    return (log_teff > log_teff[to]) & (mini > _WR_MINI)
+
+
+def _p94_giant_rows(
+    to: int, wr: np.ndarray, pagb_drop: int | None, n: int
+) -> np.ndarray:
+    """Living post-main-sequence rows the giant-branch rules classify."""
     limit = pagb_drop if pagb_drop is not None else n
-    tip = None
-    peak_i, peak_v = None, None
-    for i in range(to + 1, limit):
-        if peak_v is None or log_l[i] > peak_v:
-            peak_v, peak_i = float(log_l[i]), i
-        if peak_v - log_l[i] >= _TIP_DIP_DEX:
-            tip = peak_i
-            break
-    if tip is None:
-        tip = peak_i
-    return tip
+    rows = np.arange(to + 1, limit)
+    return rows[~wr[rows]]
+
+
+def _p94_rgb_tip_and_trough(
+    log_l: np.ndarray, rows: np.ndarray
+) -> tuple[int, int]:
+    """RGB tip and post-ignition trough among ``rows``.
+
+    The tip is the luminosity maximum preceding the largest peak-to-
+    trough drop: the helium-ignition drop from the RGB tip down to the
+    horizontal branch dwarfs every other feature of the giant branches.
+    Neither the first completed dip nor a running maximum finds it —
+    the subgiant branch carries dips of its own, and in intermediate-
+    mass isochrones the first-ascent maximum is dimmer than the
+    core-burning clump of larger initial mass that follows it. The
+    trough is the minimum after the tip.
+    """
+    seg = log_l[rows]
+    suffix_min = np.minimum.accumulate(seg[::-1])[::-1]
+    i = int(np.argmax(seg - suffix_min))
+    j = i + int(np.argmin(seg[i:]))
+    return int(rows[i]), int(rows[j])
 
 
 def _p94_cheb_end(
-    log_l: np.ndarray, tip: int | None, pagb_drop: int | None, n: int
+    log_l: np.ndarray, rows: np.ndarray, tip: int, trough: int
 ) -> int | None:
-    """Where He-burning ends: luminosity re-exceeds the tip value."""
-    if tip is None:
+    """Where core He-burning ends: the final run rising above the trough.
+
+    Central helium exhaustion leaves no feature in the tabulated
+    columns, so the AGB onset is the calibrated statistic of the
+    registry entry: the first row of the final run of ``rows`` after
+    the tip that lies at least _AGB_ONSET_RISE_DEX above the
+    post-ignition trough. The final run, not the first crossing — a
+    blue loop lifts the core-burning luminosity over the level and
+    back before the AGB rises. None when the last row itself falls
+    short: the block carries no AGB.
+    """
+    after = rows[rows > tip]
+    ok = log_l[after] >= log_l[trough] + _AGB_ONSET_RISE_DEX
+    if not ok[-1]:
         return None
-    for i in range(tip + 1, pagb_drop if pagb_drop is not None else n):
-        if log_l[i] > log_l[tip] + 1e-9:
-            return i
-    return None
+    short = np.flatnonzero(~ok)
+    return int(after[0]) if short.size == 0 else int(after[short[-1] + 1])
 
 
 def _p94_wd_start(log_teff: np.ndarray, pagb_drop: int | None) -> int | None:
@@ -359,33 +389,26 @@ def _p94_wd_start(log_teff: np.ndarray, pagb_drop: int | None) -> int | None:
 
 
 def _p94_stage_array(
-    log_teff: np.ndarray,
-    mini: np.ndarray,
     *,
     to: int,
-    tip: int | None,
+    tip: int,
     cheb_end: int | None,
     pagb_drop: int | None,
     wd_start: int | None,
+    wr: np.ndarray,
     n: int,
 ) -> np.ndarray:
     """Assemble the stage array from the located boundaries."""
     stages = np.full(n, "main_sequence", dtype=object)
     stages[to + 1 :] = "red_giant_branch"
-    if tip is not None and tip + 1 < n and tip > to:
-        stages[tip + 1 :] = "core_helium_burning"
+    stages[tip + 1 :] = "core_helium_burning"
     if cheb_end is not None:
         stages[cheb_end:] = "early_asymptotic_giant_branch"
     if pagb_drop is not None:
         stages[pagb_drop:] = "post_agb"
     if wd_start is not None and wd_start + 1 < n:
         stages[wd_start + 1 :] = "white_dwarf"
-    # stripped hot massive stars: hotter than the turnoff and massive —
-    # nothing else in the isochrone can be (blue HB stars stay below
-    # _WR_MINI initial mass)
-    wr = (log_teff > log_teff[to]) & (mini > _WR_MINI)
-    if wr.any():
-        stages[wr] = "wolf_rayet"
+    stages[wr] = "wolf_rayet"
     return stages
 
 
