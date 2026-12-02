@@ -8,9 +8,11 @@
 #   * src layout declared for first-party import classification.
 #   * build/ (setuptools artifacts, stale copies of the sources) excluded.
 #
-# Recommended commands:
+# Recommended commands (the CI lint gate runs the two check forms):
 #   ruff check .
+#   ruff format --check .
 #   ruff check --fix .       # safe fixes only
+#   ruff format .            # rewrite in place
 #
 # Do not apply `--unsafe-fixes` automatically.
 
