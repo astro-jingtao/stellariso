@@ -12,7 +12,7 @@
     "padova/2000 Mact can exceed Mini by up to ~5e-5 Msun on 1,177 of 64,381 rows — a print-precision artifact of Mact's F6.4 format against Mini's F10.8, not a physics violation; assertions must use the file's precision.",
     "padova/1994 current mass M is non-monotonic within an isochrone by construction (ReadMe Note 1: it drops at the RGB-to-ZAHB and AGB-to-post-AGB transitions under the mass-loss prescription); initial_mass is recovered by inverting the tabulated FLUM and is non-decreasing in every published block.",
     "padova/1994 star mass is M where Mwind = 0 and Mwind where Mwind > 0 (ReadMe Note 2: for massive stars the actual mass is the wind-reduced value; Mwind is printed only in the youngest isochrones).",
-    "The Reimers eta of both releases' RGB mass loss is stated in the papers, not in the catalog ReadMes; until extracted from the paper texts it is recorded implicit/not_reported rather than assumed."
+    "The Reimers eta of both releases' RGB mass loss is stated in the papers, not in the catalog ReadMes, and is recorded from the paper texts: padova/2000 fixes eta = 0.4 (Girardi et al. 2000, Sect. 4); padova/1994 states 0.35 for low-mass stars rising gradually to 1 for intermediate-mass stars without a functional form (Bertelli et al. 1994, Sect. 3), so that entry stays implicit with the paper statement in its description rather than a single assumed value."
   ],
   "references": [
     {
@@ -144,9 +144,10 @@
         },
         {
           "name": "eta_reimers",
-          "role": "implicit",
-          "status": "not_reported",
-          "description": "RGB mass loss with a Reimers-type law is in the models (Mact carries its history); the efficiency value is stated in the paper text, not in the catalog — record pending paper extraction"
+          "role": "fixed",
+          "value": 0.4,
+          "source": "scientific_publication",
+          "description": "Reimers (1975) efficiency eta = 0.4 for RGB mass loss, applied only at isochrone construction: the tracks are computed at constant mass, the rate is integrated along the first-ascent RGB of each track, and the post-tip model mass is scaled down to the ZAHB value (Mact carries the result). The TP-AGB wind is not Reimers but Vassiliadis & Wood (1993). Stated in the paper text (Girardi et al. 2000, A&AS 141, 371, Sect. 4), not in the catalog ReadMe."
         },
         {
           "name": "mixing_length",
@@ -274,8 +275,8 @@
         {
           "name": "eta_reimers",
           "role": "implicit",
-          "status": "not_reported",
-          "description": "mass loss enters the tabulated current mass (ReadMe Note 1 describes the RGB and TP-AGB prescriptions by paper section); the efficiency values are stated in the paper text, not in the catalog — record pending paper extraction"
+          "status": "reported_in_paper_mass_dependent",
+          "description": "Reimers (1975) RGB mass loss with eta = 0.35 for low-mass stars, 'gradually increased up to eta = 1 for intermediate-mass stars, as indicated by the mass-loss rates of de Jager et al. (1988)': the paper publishes no functional form for the increase, so the efficiency on any intermediate-mass isochrone is not recoverable from the source (hence implicit). Same construction as padova/2000 (Bertelli et al. 1994, A&AS 106, 275, Sect. 3): tracks at constant mass, the rate integrated along the RGB and the post-tip mass scaled down to the ZAHB value; the TP-AGB is followed with the analytical scheme of Renzini (1977), with the same mass-dependent Reimers rate (Girardi et al. 1996, A&AS 117, 113, Sect. 5, describing this generation's construction and repeating the 0.35-to-1 statement). None of this is stated in the catalog ReadMe."
         },
         {
           "name": "mixing_length",

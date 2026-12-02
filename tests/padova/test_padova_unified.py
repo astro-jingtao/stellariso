@@ -109,7 +109,10 @@ class TestPadova2000Unified:
         assert set_2000.parameter("overshoot").values == (0.0, 1.0)
         assert set_2000.parameter("initial_helium").values == (0.24, 0.273)
         assert set_2000.parameter("initial_rotation").role.value == "not_applicable"
-        assert set_2000.parameter("eta_reimers").role.value == "implicit"
+        eta = set_2000.parameter("eta_reimers")
+        assert eta.role.value == "fixed"
+        assert eta.value == 0.4
+        assert eta.source.value == "scientific_publication"
 
 
 class TestPadova1994Unified:
@@ -206,6 +209,14 @@ class TestPadova1994Unified:
         assert set_1994.parameter("initial_helium").values == (0.28,)
         assert set_1994.parameter("overshoot").role.value == "implicit"
         assert set_1994.parameter("initial_feh").values[0] == pytest.approx(0.0)
+        # the paper states 0.35 rising to 1 without a functional form: the
+        # entry stays implicit (no single value) and carries the statement
+        eta = set_1994.parameter("eta_reimers")
+        assert eta.role.value == "implicit"
+        assert eta.status == "reported_in_paper_mass_dependent"
+        assert "eta = 0.35 for low-mass stars" in eta.description
+        assert "no functional form" in eta.description
+        assert "Bertelli et al. 1994" in eta.description
 
 
 class TestProvenanceAndIdentity:
