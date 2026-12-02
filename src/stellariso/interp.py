@@ -94,7 +94,9 @@ def interpolate_along(
     """Interpolate ``fields`` at given ``coordinate`` values within ``iso``."""
     if method not in _METHODS:
         raise ValueError(f"method must be one of {_METHODS}, got {method!r}")
-    queries = np.atleast_1d(np.asarray(list(values_query) if np.ndim(values_query) else values_query, dtype=float))
+    queries = np.atleast_1d(
+        np.asarray(list(values_query) if np.ndim(values_query) else values_query, dtype=float)
+    )
     fields = [fields] if isinstance(fields, str) else list(fields)
 
     _, unique_values, unique_rows = _prepare_coordinate(iso, coordinate)
@@ -139,8 +141,10 @@ def interpolate_along(
         node_indices.append((ri, rj))
         node_values.append((float(unique_values[i]), float(unique_values[j])))
         node_phases.append(
-            (phases[ri].item() if phases is not None else None,
-             phases[rj].item() if phases is not None else None)
+            (
+                phases[ri].item() if phases is not None else None,
+                phases[rj].item() if phases is not None else None,
+            )
         )
 
     record = InterpolationRecord(

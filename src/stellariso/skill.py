@@ -4,9 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-_SKILL_DIRECTORY = (
-    Path(__file__).resolve().parent / "skills" / "stellariso" / "skill"
-)
+_SKILL_DIRECTORY = Path(__file__).resolve().parent / "skills" / "stellariso" / "skill"
 
 
 def skill_directory() -> Path:

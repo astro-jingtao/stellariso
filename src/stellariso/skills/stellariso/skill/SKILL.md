@@ -78,10 +78,10 @@ construct("mist/1.2", paths=… or database=…) ──► MistIso / PadovaIso /
 import stellariso
 
 mist = stellariso.construct("mist/1.2", paths=["MIST_v1.2_feh_p0.00_vvcrit0.4_full_isos.iso"])
-mist.get_logg(mass=1.0, log_age=9.5, initial_feh=0.0)   # 4.460...
+mist.get_logg(mass=1.0, log_age=9.5, initial_feh=0.0)  # 4.460...
 mist.get("log_effective_temperature", mass=1.0, log_age=9.5, initial_feh=0.0)
 mist.get_phase(mass=1.0, log_age=9.5, initial_feh=0.0)  # 'main_sequence'
-mist.last_record                                        # bracketing nodes and their phases
+mist.last_record  # bracketing nodes and their phases
 ```
 
 Data source is `paths=` (files or a directory you hold) or `database=`
@@ -98,19 +98,19 @@ semantics in references/point-queries.md.
 ## Workflow — two-layer access to the data
 
 ```python
-grid = stellariso.open_grid("path/to/file_or_directory")   # autodetects the model
-iso = grid.get_isochrone(log_age=9.5, initial_feh=0.0)     # exact by default
-iso.native["log_g"]                     # the file's own column
-iso.unified["log_surface_gravity"]      # the canonical name
-iso.field_info("log_surface_gravity")   # how unified maps back to native
-values = iso.at(1.0, fields=["log_surface_gravity"])       # within-isochrone interpolation
+grid = stellariso.open_grid("path/to/file_or_directory")  # autodetects the model
+iso = grid.get_isochrone(log_age=9.5, initial_feh=0.0)  # exact by default
+iso.native["log_g"]  # the file's own column
+iso.unified["log_surface_gravity"]  # the canonical name
+iso.field_info("log_surface_gravity")  # how unified maps back to native
+values = iso.at(1.0, fields=["log_surface_gravity"])  # within-isochrone interpolation
 ```
 
 ## Workflow — the local database
 
 ```python
-stellariso.build_database("path/to/database", dry_run=True)   # the plan first
-db = stellariso.build_database("path/to/database")            # completes what is missing
+stellariso.build_database("path/to/database", dry_run=True)  # the plan first
+db = stellariso.build_database("path/to/database")  # completes what is missing
 mist = stellariso.construct("mist/1.2", database=db, label="vvcrit0.4_full_isos")
 ```
 
@@ -129,13 +129,14 @@ from pathlib import Path
 
 from stellariso.models.parsec.cmd_form import CmdFieldSet, CmdFormClient
 
-client = CmdFormClient()                       # CMD 3.9 endpoint
-job = client.submit(CmdFieldSet.from_overrides(isoc_isagelog=1,
-                                               isoc_lagelow="9.0",
-                                               isoc_lageupp="10.0",
-                                               isoc_dlage="0.5"))
-out = client.fetch_output(job)                 # refuses header-only tables
-Path("output1.dat").write_bytes(out.content)   # archive the table
+client = CmdFormClient()  # CMD 3.9 endpoint
+job = client.submit(
+    CmdFieldSet.from_overrides(
+        isoc_isagelog=1, isoc_lagelow="9.0", isoc_lageupp="10.0", isoc_dlage="0.5"
+    )
+)
+out = client.fetch_output(job)  # refuses header-only tables
+Path("output1.dat").write_bytes(out.content)  # archive the table
 parsec = stellariso.construct("parsec/<release>", paths=["output1.dat"])
 ```
 

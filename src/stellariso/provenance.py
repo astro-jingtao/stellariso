@@ -31,7 +31,9 @@ class SourceClass(Enum):
     """
 
     OFFICIAL_ORIGIN = "official_origin"  # the model team's own site
-    OFFICIAL_COMPUTED = "official_computed"  # the team's own on-request computation service (e.g. the CMD form)
+    OFFICIAL_COMPUTED = (
+        "official_computed"  # the team's own on-request computation service (e.g. the CMD form)
+    )
     OFFICIAL_ARCHIVE = "official_archive"  # archive designated by the team
     SCIENTIFIC_ARCHIVE = "scientific_archive"  # CDS, Zenodo, CADC, ...
     OFFICIAL_SOFTWARE_DISTRIBUTION = "official_software_distribution"
@@ -42,6 +44,7 @@ class SourceClass(Enum):
 
 class SourceStatus(Enum):
     """What was established about a source channel when it was last contacted."""
+
     VERIFIED = "verified"  # retrieved and checksum-validated
     RETRIEVED = "retrieved"  # retrieved, not checksum-validated
     UNAVAILABLE = "unavailable"  # checked and unreachable
@@ -135,9 +138,7 @@ class SourceChain:
     def from_dict(cls, d: dict) -> SourceChain:
         """Rebuild a SourceChain from its JSON-ready form."""
         d = dict(d)
-        d["upstream_sources"] = [
-            SourceRecord.from_dict(s) for s in d.get("upstream_sources", [])
-        ]
+        d["upstream_sources"] = [SourceRecord.from_dict(s) for s in d.get("upstream_sources", [])]
         if d.get("immediate_source") is not None:
             d["immediate_source"] = SourceRecord.from_dict(d["immediate_source"])
         d["transformations"] = tuple(d.get("transformations", []))
@@ -201,13 +202,9 @@ class Provenance:
     def from_dict(cls, d: dict) -> Provenance:
         """Rebuild a Provenance from its JSON-ready form."""
         return cls(
-            data_sources=tuple(
-                SourceRecord.from_dict(s) for s in d.get("data_sources", [])
-            ),
+            data_sources=tuple(SourceRecord.from_dict(s) for s in d.get("data_sources", [])),
             assets=tuple(DataAsset.from_dict(a) for a in d.get("assets", [])),
-            source_chains=tuple(
-                SourceChain.from_dict(c) for c in d.get("source_chains", [])
-            ),
+            source_chains=tuple(SourceChain.from_dict(c) for c in d.get("source_chains", [])),
             scientific_references=tuple(
                 Reference.from_dict(r) for r in d.get("scientific_references", [])
             ),

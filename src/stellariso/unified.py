@@ -122,9 +122,7 @@ class UnifiedView:
         try:
             return self._specs[name]
         except KeyError:
-            raise KeyError(
-                f"no unified field {name!r}; available: {self.field_names}"
-            ) from None
+            raise KeyError(f"no unified field {name!r}; available: {self.field_names}") from None
 
     def has_field(self, name: str) -> bool:
         """Whether the view exposes field ``name``."""
@@ -154,9 +152,7 @@ class UnifiedView:
                 ) from None
             return fn(self._native)
         if spec.native_name is None:
-            raise KeyError(
-                f"unified field {name!r} has no native source declared"
-            )
+            raise KeyError(f"unified field {name!r} has no native source declared")
         values = np.asarray(self._native[spec.native_name])
         if spec.origin is FieldOrigin.NATIVE:
             return values
@@ -173,9 +169,7 @@ class UnifiedView:
             # extreme output, and the accompanying warning is information
             # for the user, not noise to suppress
             return fn(values)
-        raise NotImplementedError(
-            f"origin {spec.origin!r} of field {name!r} is not implemented"
-        )
+        raise NotImplementedError(f"origin {spec.origin!r} of field {name!r} is not implemented")
 
     def to_table(self) -> Table:
         """The unified layer as an astropy Table (fields in spec order)."""

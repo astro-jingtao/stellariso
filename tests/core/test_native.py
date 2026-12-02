@@ -60,9 +60,7 @@ class TestIsochrone:
         nat = make_native()
         iso = Isochrone(
             native=nat,
-            identity=ModelIdentity(
-                family="mist", release="1.2", product="theoretical_isochrones"
-            ),
+            identity=ModelIdentity(family="mist", release="1.2", product="theoretical_isochrones"),
             selection={"log_age": 9.0},
         )
         assert iso.native is nat
@@ -72,9 +70,7 @@ class TestIsochrone:
     def test_unified_view_absent_raises(self):
         iso = Isochrone(
             native=make_native(),
-            identity=ModelIdentity(
-                family="mist", release="1.2", product="theoretical_isochrones"
-            ),
+            identity=ModelIdentity(family="mist", release="1.2", product="theoretical_isochrones"),
         )
         with pytest.raises(AttributeError, match="unified"):
             _ = iso.unified
@@ -83,9 +79,7 @@ class TestIsochrone:
         spec = ParameterSpec(name="alpha_fe", role=ParameterRole.FIXED, value=0.0)
         iso = Isochrone(
             native=make_native(),
-            identity=ModelIdentity(
-                family="mist", release="1.2", product="theoretical_isochrones"
-            ),
+            identity=ModelIdentity(family="mist", release="1.2", product="theoretical_isochrones"),
             parameters=(spec,),
         )
         assert iso.parameter("alpha_fe").value == 0.0
@@ -97,9 +91,7 @@ class TestIsochrone:
         spec = ParameterSpec(name="log_age", role=ParameterRole.AXIS, values=(9.0, 9.5))
         iso = Isochrone(
             native=make_native(),
-            identity=ModelIdentity(
-                family="mist", release="1.2", product="theoretical_isochrones"
-            ),
+            identity=ModelIdentity(family="mist", release="1.2", product="theoretical_isochrones"),
             parameters=(spec,),
             selection={"log_age": 9.5},
         )
@@ -115,9 +107,7 @@ class TestIsochrone:
 
 class TestIsochroneSet:
     def test_set_of_isochrones(self):
-        ident = ModelIdentity(
-            family="mist", release="1.2", product="theoretical_isochrones"
-        )
+        ident = ModelIdentity(family="mist", release="1.2", product="theoretical_isochrones")
         nat = make_native()
         isos = tuple(
             Isochrone(native=nat, identity=ident, selection={"log_age": la})

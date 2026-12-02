@@ -9,9 +9,9 @@ when interpolating along a coordinate other than initial mass.
 ```python
 import stellariso
 
-grid = stellariso.open_grid("path/to/file_or_directory")          # autodetect
-grid = stellariso.open_grid("path", model="mist")                 # family given
-grid = stellariso.open_grid("path", model="mist/1.2")             # release validated
+grid = stellariso.open_grid("path/to/file_or_directory")  # autodetect
+grid = stellariso.open_grid("path", model="mist")  # family given
+grid = stellariso.open_grid("path", model="mist/1.2")  # release validated
 ```
 
 Without `model=`, every registered backend sniffs the sources; exactly
@@ -22,8 +22,8 @@ against the files' own identity and a mismatch fails loudly.
 ## Selecting one isochrone
 
 ```python
-iso = grid.get_isochrone(log_age=9.0, initial_feh=-1.0)           # method="exact" (default)
-iso = grid.get_isochrone(log_age=9.2, method="nearest")           # snaps + warns
+iso = grid.get_isochrone(log_age=9.0, initial_feh=-1.0)  # method="exact" (default)
+iso = grid.get_isochrone(log_age=9.2, method="nearest")  # snaps + warns
 ```
 
 Selectable coordinates — each family's native publication coordinate:
@@ -41,12 +41,12 @@ returned `Isochrone` carries `iso.selection` (the values used) and
 ## The two layers of one isochrone
 
 ```python
-iso.native["log_g"]                    # the file's own column (NativeTable)
-iso.native.columns                     # the file's own column names
-iso.unified["log_surface_gravity"]     # the canonical name (UnifiedView)
+iso.native["log_g"]  # the file's own column (NativeTable)
+iso.native.columns  # the file's own column names
+iso.unified["log_surface_gravity"]  # the canonical name (UnifiedView)
 iso.unified.field_names()
 iso.field_info("log_surface_gravity")  # FieldSpec: unified -> native mapping
-iso.to_table(layer="unified")          # astropy Table, either layer
+iso.to_table(layer="unified")  # astropy Table, either layer
 ```
 
 Unified fields are also attributes: `iso.log_surface_gravity` works.
@@ -77,10 +77,10 @@ Neither Padova archive publishes a per-row phase; `phase` is derived
 ## Physical parameters and identity
 
 ```python
-iso.identity.label                     # e.g. 'mist/1.2/vvcrit0.4'
-spec = iso.parameter("initial_rotation")   # ParameterSpec
-spec.role                              # 'axis' | 'fixed' | 'derived' | 'implicit' | ...
-iso.parameter_value("initial_rotation")   # constant or pinned-axis parameters only
+iso.identity.label  # e.g. 'mist/1.2/vvcrit0.4'
+spec = iso.parameter("initial_rotation")  # ParameterSpec
+spec.role  # 'axis' | 'fixed' | 'derived' | 'implicit' | ...
+iso.parameter_value("initial_rotation")  # constant or pinned-axis parameters only
 ```
 
 Roles: `axis` (varies across the grid — readable only when the
@@ -97,8 +97,9 @@ report it as not recoverable.
 ```python
 values = iso.at(1.0, fields=["log_surface_gravity", "log_luminosity"])
 values, record = iso.at(1.0, fields="log_surface_gravity", method="pchip", record=True)
-out, record = stellariso.interpolate_along(iso, "initial_mass", [0.8, 1.0, 1.2],
-                                           ["log_surface_gravity"])
+out, record = stellariso.interpolate_along(
+    iso, "initial_mass", [0.8, 1.0, 1.2], ["log_surface_gravity"]
+)
 ```
 
 - `iso.at(mass, fields=None, coordinate="initial_mass", method="linear",

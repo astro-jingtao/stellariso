@@ -40,6 +40,7 @@ __all__ = ["MistAdapter"]
 
 class MistAdapter(FamilyAdapter):
     """MIST: package products from the release catalog."""
+
     family = "mist"
     extracts = True
 
@@ -101,14 +102,12 @@ class MistAdapter(FamilyAdapter):
         recorded = entry.get("sha256")
         if recorded is None:
             return PartVerdict.ok(
-                f"{part.filename}: no sha256 recorded in its MANIFEST; "
-                "integrity not verified"
+                f"{part.filename}: no sha256 recorded in its MANIFEST; integrity not verified"
             )
         actual = cache.sha256(path) if cache is not None else sha256_file(path)
         if actual != recorded:
             return PartVerdict.nonconforming(
-                f"{part.filename}: sha256 mismatch — recorded {recorded}, "
-                f"file hashes {actual}"
+                f"{part.filename}: sha256 mismatch — recorded {recorded}, file hashes {actual}"
             )
         expected = design.facts.get("size_bytes")
         if expected is not None and path.stat().st_size != expected:
@@ -188,7 +187,5 @@ class MistAdapter(FamilyAdapter):
                 f"- release {release_entry['release']}: {len(products)} "
                 f"packages ({', '.join(sorted(p['label'] for p in products))})"
             )
-        lines.append(
-            f"Total published size of the designed packages: {sum(sizes):,} bytes"
-        )
+        lines.append(f"Total published size of the designed packages: {sum(sizes):,} bytes")
         return lines

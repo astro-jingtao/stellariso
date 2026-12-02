@@ -67,14 +67,10 @@ def keep_p2000(src: Path, out: Path) -> None:
             kept_sum.append(line)
     n_keys = len({(ln[0], ln[2:9], ln[20:25]) for ln in kept_iso})
     if n_keys != len(wanted):
-        raise SystemExit(
-            f"expected {len(wanted)} isochrones in isochron.dat, found {n_keys}"
-        )
+        raise SystemExit(f"expected {len(wanted)} isochrones in isochron.dat, found {n_keys}")
     n_sum = len({(ln[0], ln[2:9], ln[20:25]) for ln in kept_sum})
     if n_sum != len(wanted):
-        raise SystemExit(
-            f"expected {len(wanted)} summary isochrones, found {n_sum}"
-        )
+        raise SystemExit(f"expected {len(wanted)} summary isochrones, found {n_sum}")
     write_lines(out / "p2000" / "isochron.dat", kept_iso)
     write_lines(out / "p2000" / "isochsum.dat", kept_sum)
 

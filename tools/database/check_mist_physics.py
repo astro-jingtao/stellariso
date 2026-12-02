@@ -53,7 +53,7 @@ def check(path: str) -> int:
 
         rgb = (phase == 2) & (np.abs(mdot) > 1e-13) & (logL > 2.5)
         if rgb.any():
-            eta = (-mdot[rgb]) / (4e-13 * 10.0**logL[rgb] * 10.0**logR[rgb] / m[rgb])
+            eta = (-mdot[rgb]) / (4e-13 * 10.0 ** logL[rgb] * 10.0 ** logR[rgb] / m[rgb])
             eta_med = float(np.median(eta))
         else:
             eta_med = float("nan")

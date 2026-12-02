@@ -39,7 +39,27 @@ HEADER = """# isochrones based on PARSEC release v1.2S +  COLIBRI S_37 + S_35 + 
 
 # Documented column layout: readme columns (1)-(7), CMD 3.9 additions
 # (label after logG; magnitudes; int_IMF, C/O, M_hec, logMdot at the end).
-COLUMNS = ["log(age/yr)", "M_ini", "M_act", "logL/Lo", "logTe", "logG", "label", "U", "B", "V", "R", "I", "J", "H", "K", "int_IMF", "C/O", "M_hec", "logMdot"]
+COLUMNS = [
+    "log(age/yr)",
+    "M_ini",
+    "M_act",
+    "logL/Lo",
+    "logTe",
+    "logG",
+    "label",
+    "U",
+    "B",
+    "V",
+    "R",
+    "I",
+    "J",
+    "H",
+    "K",
+    "int_IMF",
+    "C/O",
+    "M_hec",
+    "logMdot",
+]
 
 Z_INIT = 0.0152
 Y_INIT = 0.2485 + 1.78 * Z_INIT  # PARSEC enrichment law (scaled-solar)
@@ -88,10 +108,7 @@ def main() -> None:
     for log_age in (9.0, 9.5):
         # documented per-isochrone header line (readme: 'HEADER LINE: with
         # the exact age and metallicity value of the isochrone')
-        out.append(
-            f"# Z={Z_INIT:.4f} Y={Y_INIT:.4f} X={X_INIT:.4f} "
-            f"log(age/yr)={log_age:.2f}"
-        )
+        out.append(f"# Z={Z_INIT:.4f} Y={Y_INIT:.4f} X={X_INIT:.4f} log(age/yr)={log_age:.2f}")
         out.extend(block_rows(log_age))
     dst = Path(__file__).parent / "parsec_cmd_v1p2S_fixture.dat"
     dst.write_text("\n".join(out) + "\n", encoding="ascii")

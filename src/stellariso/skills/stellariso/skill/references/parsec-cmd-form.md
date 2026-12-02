@@ -17,7 +17,7 @@ names (the wire vocabulary); semantic choices live in your code.
 ```python
 from stellariso.models.parsec.cmd_form import CmdFieldSet, CmdFormClient
 
-client = CmdFormClient()   # cmd_version="3.9"; check_form=True by default
+client = CmdFormClient()  # cmd_version="3.9"; check_form=True by default
 ```
 
 `check_form=True` GETs the live form before submitting and verifies
@@ -29,10 +29,9 @@ the synchronous job and the output download.
 ## The field set
 
 ```python
-fields = CmdFieldSet.from_overrides(isoc_isagelog=1,
-                                    isoc_lagelow="9.0",
-                                    isoc_lageupp="10.0",
-                                    isoc_dlage="0.5")
+fields = CmdFieldSet.from_overrides(
+    isoc_isagelog=1, isoc_lagelow="9.0", isoc_lageupp="10.0", isoc_dlage="0.5"
+)
 ```
 
 `from_overrides` starts from the complete default field set and applies
@@ -49,8 +48,8 @@ linear young-age grid (`isoc_agelow`/`isoc_ageupp`/`isoc_dage`).
 ```python
 from pathlib import Path
 
-job = client.submit(fields)          # CmdJob — completed submission
-out = client.fetch_output(job)       # CmdOutput — the downloaded table
+job = client.submit(fields)  # CmdJob — completed submission
+out = client.fetch_output(job)  # CmdOutput — the downloaded table
 Path("output1.dat").write_bytes(out.content)
 ```
 
@@ -69,8 +68,7 @@ Path("output1.dat").write_bytes(out.content)
 ```python
 import stellariso
 
-parsec = stellariso.construct("parsec/v1.2S +  COLIBRI S_37 + S_35 + PR16",
-                              paths=["output1.dat"])
+parsec = stellariso.construct("parsec/v1.2S +  COLIBRI S_37 + S_35 + PR16", paths=["output1.dat"])
 ```
 
 The release string is whatever the files state about themselves;

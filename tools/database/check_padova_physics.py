@@ -97,8 +97,10 @@ def check_1994(path: str) -> int:
     """Physics checks for one 1994-layout table file."""
     s = read_padova(path)
     failures = 0
-    print(f"== {Path(path).name} :: {s.identity.label} ({s.native.metadata['table']}, "
-          f"Z={s.native.metadata['initial_z']})")
+    print(
+        f"== {Path(path).name} :: {s.identity.label} ({s.native.metadata['table']}, "
+        f"Z={s.native.metadata['initial_z']})"
+    )
     print(f"   isochrones: {len(s)}, rows: {len(s.native.table)}")
     worst_over = 0.0
     worst_ms = 0.0

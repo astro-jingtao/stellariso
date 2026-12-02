@@ -100,9 +100,7 @@ def write_inventory(root: Path) -> None:
         _f.write(render_documentation())
 
 
-def refresh_database(
-    database: str | Path, *, log: Callable[[str], None] = print
-) -> None:
+def refresh_database(database: str | Path, *, log: Callable[[str], None] = print) -> None:
     """Regenerate every database-root derived artifact from the products.
 
     The inventory (database.json), the human README, the mapping

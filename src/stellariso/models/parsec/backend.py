@@ -83,9 +83,7 @@ def parsec_identity(facts: dict) -> ModelIdentity:
     )
 
 
-def parsec_parameters(
-    product: str, facts: dict, block_z: float, log_ages: np.ndarray
-) -> tuple:
+def parsec_parameters(product: str, facts: dict, block_z: float, log_ages: np.ndarray) -> tuple:
     """ParameterSpecs for one CMD isochrone table.
 
     Static knowledge (roles, the v1.2S helium enrichment law, the
@@ -115,9 +113,7 @@ def read_parsec(
     product = parsed.format
     specs = field_spec_dict("parsec", product)
     phase_computation = _phase_computation(product)
-    params = parsec_parameters(
-        product, facts, [b.z for b in parsed.blocks], facts["ages"]
-    )
+    params = parsec_parameters(product, facts, [b.z for b in parsed.blocks], facts["ages"])
 
     prov = provenance if provenance is not None else Provenance()
     if not prov.scientific_references:

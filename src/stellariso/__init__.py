@@ -69,4 +69,3 @@ __all__ = [  # noqa: RUF022 — deliberately grouped by role, not sorted
     # errors
     "StellarIsoError",
 ]
-

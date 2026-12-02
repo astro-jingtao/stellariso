@@ -106,9 +106,7 @@ class TestCmdFieldSet:
 
     def test_multipart_pairs_carry_cgifields_protocol(self):
         pairs = CmdFieldSet.from_overrides().multipart_pairs()
-        assert pairs[-len(CGI_FIELD_NAMES):] == [
-            (".cgifields", n) for n in CGI_FIELD_NAMES
-        ]
+        assert pairs[-len(CGI_FIELD_NAMES) :] == [(".cgifields", n) for n in CGI_FIELD_NAMES]
         assert [n for n, _ in pairs[: -len(CGI_FIELD_NAMES)]] == list(DEFAULT_FIELDS)
         assert pairs[0] == ("cmd_version", "3.9")
 
@@ -117,8 +115,12 @@ class TestValueValidation:
     """Every option the form declares is settable; nothing else is."""
 
     def test_every_track_set_selectable(self):
-        for value in ("parsec_CAF09_v2.0", "parsec_CAF09_v1.2S",
-                      "parsec_CAF09_v1.1", "parsec_CAF09_v1.0"):
+        for value in (
+            "parsec_CAF09_v2.0",
+            "parsec_CAF09_v1.2S",
+            "parsec_CAF09_v1.1",
+            "parsec_CAF09_v1.0",
+        ):
             # COLIBRI exists only for v1.2S; switch it off elsewhere
             extra = {} if value == "parsec_CAF09_v1.2S" else {"track_colibri": "no"}
             fs = CmdFieldSet.from_overrides(track_parsec=value, **extra)
@@ -171,8 +173,7 @@ class TestValueValidation:
 
     def test_omega_bounds_enforced(self):
         with pytest.raises(ValueError, match="outside the form's range"):
-            CmdFieldSet.from_overrides(track_parsec="parsec_CAF09_v2.0",
-                                       track_omegai="1.5")
+            CmdFieldSet.from_overrides(track_parsec="parsec_CAF09_v2.0", track_omegai="1.5")
 
     def test_numeric_fields_must_parse(self):
         with pytest.raises(ValueError, match="must be numeric"):
@@ -184,8 +185,7 @@ class TestValueValidation:
 
     def test_range_low_above_upp_rejected(self):
         with pytest.raises(ValueError, match="exceeds"):
-            CmdFieldSet.from_overrides(isoc_isagelog=1, isoc_lagelow="9.5",
-                                       isoc_lageupp="9.0")
+            CmdFieldSet.from_overrides(isoc_isagelog=1, isoc_lagelow="9.5", isoc_lageupp="9.0")
         with pytest.raises(ValueError, match="exceeds"):
             CmdFieldSet.from_overrides(isoc_zlow="0.03", isoc_zupp="0.0152")
 
@@ -203,9 +203,7 @@ class TestValueValidation:
         assert "output_gzip" not in base.as_dict()
         gz = CmdFieldSet.from_overrides(output_gzip="1")
         assert gz.as_dict()["output_gzip"] == "1"
-        names = [n for n, _ in gz.multipart_pairs()][
-            : -len(CGI_FIELD_NAMES)
-        ]
+        names = [n for n, _ in gz.multipart_pairs()][: -len(CGI_FIELD_NAMES)]
         assert names[-1] == "submit_form"  # the pressed button stays last
         assert names[-2] == "output_gzip"
         with pytest.raises(ValueError, match="does not take"):
@@ -221,13 +219,15 @@ class TestValueValidation:
 
     def test_advisory_eta_on_v20_warns(self):
         with pytest.warns(CmdFormOptionWarning, match="not applied"):
-            CmdFieldSet.from_overrides(track_parsec="parsec_CAF09_v2.0",
-                                       track_colibri="no", eta_reimers="0.4")
+            CmdFieldSet.from_overrides(
+                track_parsec="parsec_CAF09_v2.0", track_colibri="no", eta_reimers="0.4"
+            )
 
     def test_advisory_extinction_on_v20_warns(self):
         with pytest.warns(CmdFormOptionWarning, match="rotating"):
-            CmdFieldSet.from_overrides(track_parsec="parsec_CAF09_v2.0",
-                                       track_colibri="no", extinction_av="0.5")
+            CmdFieldSet.from_overrides(
+                track_parsec="parsec_CAF09_v2.0", track_colibri="no", extinction_av="0.5"
+            )
 
     def test_advisory_high_eta_warns(self):
         with pytest.warns(CmdFormOptionWarning, match="0.5"):
@@ -237,10 +237,16 @@ class TestValueValidation:
 
         with _w.catch_warnings():
             _w.simplefilter("error")
-            CmdFieldSet.from_overrides(isoc_isagelog=1, isoc_lagelow="9.0",
-                                       isoc_lageupp="10.0", isoc_dlage="0.5",
-                                       isoc_ismetlog=1, isoc_metlow="-1",
-                                       isoc_metupp="0", isoc_dmet="1")
+            CmdFieldSet.from_overrides(
+                isoc_isagelog=1,
+                isoc_lagelow="9.0",
+                isoc_lageupp="10.0",
+                isoc_dlage="0.5",
+                isoc_ismetlog=1,
+                isoc_metlow="-1",
+                isoc_metupp="0",
+                isoc_dmet="1",
+            )
 
 
 class TestFormFieldNames:
@@ -260,9 +266,7 @@ class TestParseResultPage:
     def test_real_page_facts(self):
         facts = _parse_result_page(RESULT_PAGE, CMD_ENDPOINTS["3.9"])
         assert facts["output_name"] == "output680835736989.dat"
-        assert facts["output_url"] == (
-            "https://stev.oapd.inaf.it/tmp/output680835736989.dat"
-        )
+        assert facts["output_url"] == ("https://stev.oapd.inaf.it/tmp/output680835736989.dat")
         assert facts["submitted_at"] == "Wed Oct 14 15:19:37 UTC 2026"
         assert facts["completed_at"] == "Wed Oct 14 15:19:45 UTC 2026"
         assert facts["retention_note"] == "2 h"
@@ -300,7 +304,7 @@ class TestSubmitOffline:
         # the multipart body carried fields + the .cgifields protocol
         url, files = session.posts[0]
         assert url == CMD_ENDPOINTS["3.9"]
-        assert files[-len(CGI_FIELD_NAMES):] == [
+        assert files[-len(CGI_FIELD_NAMES) :] == [
             (".cgifields", (None, n)) for n in CGI_FIELD_NAMES
         ]
 

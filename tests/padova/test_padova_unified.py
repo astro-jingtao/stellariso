@@ -83,9 +83,7 @@ class TestPadova2000Unified:
         assert u["phase"][-1] == "early_asymptotic_giant_branch"
         assert "thermally_pulsing_asymptotic_giant_branch" not in set(u["phase"])
 
-    def test_phase_without_summary_companion_fails_loudly(
-        self, set_2000, tmp_path
-    ):
+    def test_phase_without_summary_companion_fails_loudly(self, set_2000, tmp_path):
         lone = tmp_path / "isochron.dat"
         shutil.copy(DATA / "p2000" / "isochron.dat", lone)
         lone_set = read_padova(lone)

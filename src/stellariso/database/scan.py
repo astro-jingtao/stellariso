@@ -100,9 +100,7 @@ class ProductScan:
             elif verdict.kind == "missing":
                 bits.append(f"{part.name} missing")
             else:
-                bits.append(
-                    f"{part.name} nonconforming: {'; '.join(verdict.reasons)}"
-                )
+                bits.append(f"{part.name} nonconforming: {'; '.join(verdict.reasons)}")
         text = "incomplete (" + "; ".join(bits) + ")"
         if self.needs_review:
             text += " — manual review"
@@ -308,8 +306,7 @@ def scan_database(
                     superseded.append(
                         {
                             "directory": rel,
-                            "reason": match.superseded_reason
-                            or "maps to no designed product",
+                            "reason": match.superseded_reason or "maps to no designed product",
                         }
                     )
                 elif match.design.key in located:
@@ -338,9 +335,7 @@ def scan_database(
             )
         for key, (design, directory) in sorted(located.items()):
             if key not in products:
-                products[key] = _scan_product(
-                    root, adapter, design, directory, cache=active_cache
-                )
+                products[key] = _scan_product(root, adapter, design, directory, cache=active_cache)
 
         report.families[family] = FamilyScan(
             family=family,
@@ -393,10 +388,7 @@ def _family_block(family: FamilyScan) -> list[str]:
     if family.superseded:
         lines.append("")
         lines.append(f"### Superseded directories — {len(family.superseded)}")
-        lines.extend(
-            f"- `{entry['directory']}` — {entry['reason']}"
-            for entry in family.superseded
-        )
+        lines.extend(f"- `{entry['directory']}` — {entry['reason']}" for entry in family.superseded)
     lines.append("")
     return lines
 
@@ -501,7 +493,9 @@ def report_json(report: DatabaseReport) -> dict:
                         for name, verdict in scan.parts.items()
                     },
                     **({"blocked_reason": scan.blocked_reason} if scan.blocked_reason else {}),
-                    **({"manifest_warning": scan.manifest_warning} if scan.manifest_warning else {}),
+                    **(
+                        {"manifest_warning": scan.manifest_warning} if scan.manifest_warning else {}
+                    ),
                 }
                 for key, scan in sorted(family.products.items())
             },

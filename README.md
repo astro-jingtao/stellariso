@@ -46,7 +46,7 @@ nowhere on its own; deploying it is an explicit choice:
 ```python
 import stellariso
 
-stellariso.skill_directory()   # the shipped skill's directory
+stellariso.skill_directory()  # the shipped skill's directory
 ```
 
 Link or copy that directory into a skills directory (for example
@@ -67,15 +67,17 @@ grid = stellariso.open_grid("path/to/MIST_v1.2_feh_p0.00_...iso", model="mist/1.
 # it is version-qualified ("mist/1.2") and validated against the files.
 
 # the two layers of ONE isochrone
-iso = grid.get_isochrone(log_age=9.5, initial_feh=0.0)  # Isochrone: one age+composition slice of the grid
-iso.native["log_g"]                              # the file's own column
-iso.unified["log_surface_gravity"]               # the canonical name
-iso.field_info("log_surface_gravity")            # how it maps to native
+iso = grid.get_isochrone(
+    log_age=9.5, initial_feh=0.0
+)  # Isochrone: one age+composition slice of the grid
+iso.native["log_g"]  # the file's own column
+iso.unified["log_surface_gravity"]  # the canonical name
+iso.field_info("log_surface_gravity")  # how it maps to native
 
 # what the model actually assumed
-iso.identity.label                               # 'mist/1.2/vvcrit0.4'
-iso.parameter("initial_rotation")                # axis pinned at 0.4
-iso.parameter("mixing_length")                   # implicit, not reported
+iso.identity.label  # 'mist/1.2/vvcrit0.4'
+iso.parameter("initial_rotation")  # axis pinned at 0.4
+iso.parameter("mixing_length")  # implicit, not reported
 
 # --- point queries through the facade ---
 # The "facade" is the single front-end object per model product
@@ -86,10 +88,10 @@ iso.parameter("mixing_length")                   # implicit, not reported
 mist_iso = stellariso.construct("mist/1.2", paths=["path/to/file.iso"])
 # mist_iso: MistIso — a point-query facade over the WHOLE grid (an
 # IsochroneGrid subclass), not a single isochrone; `iso` above is one slice.
-mist_iso.get_logg(mass=1.0, log_age=9.5, initial_feh=0.0)   # 4.460...
+mist_iso.get_logg(mass=1.0, log_age=9.5, initial_feh=0.0)  # 4.460...
 mist_iso.get("log_effective_temperature", mass=1.0, log_age=9.5, initial_feh=0.0)
 mist_iso.get_phase(mass=1.0, log_age=9.5, initial_feh=0.0)  # 'main_sequence'
-mist_iso.last_record                                        # bracketing nodes, phases
+mist_iso.last_record  # bracketing nodes, phases
 ```
 
 The legacy Padova archives read the same way — static VizieR catalog
@@ -102,7 +104,7 @@ rules whose AGB onset is calibrated on the 2000 release's own anchors):
 ```python
 p94 = stellariso.construct("padova/1994", paths=["table1", "table2", "..."])
 p94.get_logg(mass=1.0, log_age=9.5, initial_z=0.02)
-p94.get_phase(mass=0.8, log_age=10.0, initial_z=0.02)        # 'main_sequence'
+p94.get_phase(mass=0.8, log_age=10.0, initial_z=0.02)  # 'main_sequence'
 p2000 = stellariso.construct("padova/2000", paths=["isochron.dat"])  # isochsum.dat beside it
 p2000.get_isochrone(method="exact", log_age=9.0, initial_z=0.019, overshoot=1.0)
 ```
@@ -115,17 +117,19 @@ ordered payload, the server's own header echo, and the file checksum):
 ```python
 from stellariso.models.parsec.cmd_form import CmdFieldSet, CmdFormClient
 
-client = CmdFormClient()                          # CMD 3.9 endpoint
-job = client.submit(CmdFieldSet.from_overrides(isoc_isagelog=1,
-                                               isoc_lagelow="9.0",
-                                               isoc_lageupp="10.0",
-                                               isoc_dlage="0.5"))
-out = client.fetch_output(job)                     # refuses header-only tables
-out.record()                                       # full acquisition record
+client = CmdFormClient()  # CMD 3.9 endpoint
+job = client.submit(
+    CmdFieldSet.from_overrides(
+        isoc_isagelog=1, isoc_lagelow="9.0", isoc_lageupp="10.0", isoc_dlage="0.5"
+    )
+)
+out = client.fetch_output(job)  # refuses header-only tables
+out.record()  # full acquisition record
 
 # the downloaded table reads like any other isochrone product:
-parsec_iso = stellariso.construct("parsec/v1.2S +  COLIBRI S_37 + S_35 + PR16",
-                                  paths=["path/to/output1.dat"])
+parsec_iso = stellariso.construct(
+    "parsec/v1.2S +  COLIBRI S_37 + S_35 + PR16", paths=["path/to/output1.dat"]
+)
 parsec_iso.get_logg(mass=0.8, log_age=9.0)
 ```
 
@@ -156,8 +160,7 @@ db = stellariso.build_database("path/to/database")
 
 # query it offline, by version-qualified model
 db = stellariso.open_database("path/to/database")
-mist_iso = stellariso.construct("mist/1.2", database=db,
-                                label="vvcrit0.4_full_isos")
+mist_iso = stellariso.construct("mist/1.2", database=db, label="vvcrit0.4_full_isos")
 ```
 
 Every product directory keeps the downloaded archive, the extracted
@@ -195,8 +198,8 @@ python tools/database/db_transfer.py migrate-manifests <db> --apply
 ```
 
 ```python
-stellariso.merge_database("subset-db", "target-db")   # the copy channel, from Python
-stellariso.refresh_database("target-db")              # regenerate the root artifacts
+stellariso.merge_database("subset-db", "target-db")  # the copy channel, from Python
+stellariso.refresh_database("target-db")  # regenerate the root artifacts
 ```
 
 What the sources publish (verified live 2026-10-11/10-15, padova 2026-11-10/11-12; all sizes exact):

@@ -122,9 +122,7 @@ class Isochrone:
         specs = object.__getattribute__(self, "field_specs")
         if name in specs:
             return object.__getattribute__(self, "unified")[name]
-        raise AttributeError(
-            f"{type(self).__name__!r} object has no attribute {name!r}"
-        )
+        raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
 
     def parameter_value(self, name: str) -> Any:
         """The scalar value of a parameter for this isochrone.
@@ -172,12 +170,8 @@ class Isochrone:
         if fields is None:
             # discrete stage fields are not interpolable; use get_phase-style
             # nearest-node access for those
-            fields = [
-                n for n in sorted(self.field_specs) if n not in ("phase", "native_phase")
-            ]
-        result, rec = interpolate_along(
-            self, coordinate, mass, fields, method=method
-        )
+            fields = [n for n in sorted(self.field_specs) if n not in ("phase", "native_phase")]
+        result, rec = interpolate_along(self, coordinate, mass, fields, method=method)
         single = isinstance(fields, str)
         values = result[fields][0] if single else {k: v[0] for k, v in result.items()}
         if record:

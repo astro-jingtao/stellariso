@@ -60,6 +60,7 @@ def _default_session() -> requests.Session:
 
 class PadovaAdapter(FamilyAdapter):
     """Legacy Padova: static VizieR archive products, fetched per file."""
+
     family = "padova"
 
     # -- enumeration ------------------------------------------------------
@@ -79,16 +80,13 @@ class PadovaAdapter(FamilyAdapter):
                     label=product["label"],
                     kind=product["kind"],
                     parts=tuple(
-                        PartDesign(name=f["part"], filename=f["filename"])
-                        for f in product["files"]
+                        PartDesign(name=f["part"], filename=f["filename"]) for f in product["files"]
                     ),
                     facts={
                         "files": files,
                         "format": product.get("format"),
                         "physics": product.get("physics"),
-                        "total_bytes": sum(
-                            f.get("size_bytes") or 0 for f in product["files"]
-                        ),
+                        "total_bytes": sum(f.get("size_bytes") or 0 for f in product["files"]),
                     },
                 )
 
@@ -129,8 +127,7 @@ class PadovaAdapter(FamilyAdapter):
         actual = cache.sha256(path) if cache is not None else sha256_file(path)
         if actual != recorded:
             return PartVerdict.nonconforming(
-                f"{part.filename}: sha256 mismatch — recorded {recorded}, "
-                f"file hashes {actual}"
+                f"{part.filename}: sha256 mismatch — recorded {recorded}, file hashes {actual}"
             )
         return self._conformity(path, facts, actual=actual)
 
@@ -147,10 +144,7 @@ class PadovaAdapter(FamilyAdapter):
         failure — the MANIFEST's own recorded sha is the anchor)."""
         notes = []
         if no_manifest_sha:
-            notes.append(
-                f"{path.name}: no sha256 recorded in its MANIFEST; "
-                "integrity not verified"
-            )
+            notes.append(f"{path.name}: no sha256 recorded in its MANIFEST; integrity not verified")
         expected_sha = facts.get("sha256")
         if expected_sha is not None and actual is not None and actual != expected_sha:
             notes.append(
@@ -215,9 +209,7 @@ class PadovaAdapter(FamilyAdapter):
             entry["catalog_sha256"] = expected_sha
         if part.filename.endswith(".gz"):
             plain = directory / part.filename[:-3]
-            with gzip.open(directory / part.filename, "rb") as src, open(
-                plain, "wb"
-            ) as dst:
+            with gzip.open(directory / part.filename, "rb") as src, open(plain, "wb") as dst:
                 shutil.copyfileobj(src, dst)
             entry["decompressed"] = plain.name
             entry["decompressed_sha256"] = sha256_file(plain)

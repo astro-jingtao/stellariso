@@ -45,9 +45,7 @@ _DATA_SUFFIXES = (".iso", ".track", ".eep", ".dat")
 # outside the target, so on interpreters without the parameter the
 # extraction runs with the plain legacy behavior the filter tightens.
 _EXTRACT_FILTER = (
-    {"filter": "data"}
-    if "filter" in inspect.signature(tarfile.TarFile.extract).parameters
-    else {}
+    {"filter": "data"} if "filter" in inspect.signature(tarfile.TarFile.extract).parameters else {}
 )
 
 
@@ -72,9 +70,7 @@ def _safe_extract(archive_path: Path, target: Path) -> list[str]:
         # startswith test would pass
         dest = (target / name).resolve()
         if os.path.commonpath([str(dest), str(target)]) != str(target):
-            raise ValueError(
-                f"archive member {name!r} escapes the target directory"
-            )
+            raise ValueError(f"archive member {name!r} escapes the target directory")
 
     if archive_path.suffix == ".zip":
         with zipfile.ZipFile(archive_path) as zf:
@@ -178,9 +174,7 @@ class Database:
         """
         family, release = parse_model_spec(model)
         if release is None:
-            raise ValueError(
-                f"model must be version-qualified, e.g. 'mist/1.2'; got {model!r}"
-            )
+            raise ValueError(f"model must be version-qualified, e.g. 'mist/1.2'; got {model!r}")
         candidates = self.products_for(family, release)
         if not candidates:
             raise SourceUnavailableError(
@@ -216,11 +210,7 @@ class Database:
         extension-less native names are data too).
         """
         adapter = adapter_for(record.family)
-        if any(
-            adapter.is_data_file(p)
-            for p in record.directory.rglob("*")
-            if p.is_file()
-        ):
+        if any(adapter.is_data_file(p) for p in record.directory.rglob("*") if p.is_file()):
             return
         archives = [
             p
@@ -284,9 +274,7 @@ class Database:
     def _single_record(self, model: str, label: str | None) -> ProductRecord:
         family, release = parse_model_spec(model)
         if release is None:
-            raise ValueError(
-                f"model must be version-qualified, e.g. 'mist/1.2'; got {model!r}"
-            )
+            raise ValueError(f"model must be version-qualified, e.g. 'mist/1.2'; got {model!r}")
         candidates = self.products_for(family, release)
         if label is not None:
             candidates = tuple(p for p in candidates if p.label == label)

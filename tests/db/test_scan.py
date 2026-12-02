@@ -58,9 +58,7 @@ def _write_product(
     (directory / table).write_bytes(raw)
     if with_record:
         record = {"request_fields": payload, "output": {"sha256": "0" * 64}}
-        (directory / (table + ".record.json")).write_text(
-            json.dumps(record), encoding="utf-8"
-        )
+        (directory / (table + ".record.json")).write_text(json.dumps(record), encoding="utf-8")
     if with_manifest_sha:
         # the post-build state: the MANIFEST records the table's sha256
         # (parts keyed by part name, as every fetch writes them), so
@@ -72,9 +70,7 @@ def _write_product(
         part_name = {"output.dat": "log", "output_linear.dat": "linear"}[table]
         parts[part_name] = {"file": table, "sha256": sha256_file(directory / table)}
         manifest_path.write_text(
-            json.dumps(
-                {"schema": "stellariso-manifest/2", "family": "parsec", "parts": parts}
-            ),
+            json.dumps({"schema": "stellariso-manifest/2", "family": "parsec", "parts": parts}),
             encoding="utf-8",
         )
     return directory
@@ -117,7 +113,10 @@ class TestTwoStateClassification:
         cell = bp.Cell(set=WEB, mh=-2.2, omega=0.0)
         _write_product(db, WEB.key, cell.label, _expected(cell), blocks=177)
         _write_product(
-            db, WEB.key, cell.label, _expected(cell, "linear"),
+            db,
+            WEB.key,
+            cell.label,
+            _expected(cell, "linear"),
             blocks=bp.expected_linear_ages(),
             table="output_linear.dat",
         )
@@ -169,9 +168,7 @@ class TestTwoStateClassification:
         assert "71 isochrones" in reasons
         assert "177" in reasons
         # nonconforming data is never auto-refetched: no fetch planned
-        assert (scan, "linear") not in [
-            (s, p) for s, p in family.auto_fetches()
-        ]
+        assert (scan, "linear") not in [(s, p) for s, p in family.auto_fetches()]
 
     def test_wrong_block_count_is_nonconforming(self, db: Path):
         cell = bp.Cell(set=WEB, mh=0.3, omega=0.0)
@@ -240,8 +237,9 @@ class TestTwoStateClassification:
         assert family.superseded[0]["reason"] == "maps to no designed cell"
 
     def test_directory_label_parses_axis_suffixes(self, db: Path):
-        cell = bp.Cell(set=WEB, mh=-1.0, omega=0.0, eta=0.4, n_intpc=5,
-                       dust_m="AlOx", dust_c="gra", lpv="2")
+        cell = bp.Cell(
+            set=WEB, mh=-1.0, omega=0.0, eta=0.4, n_intpc=5, dust_m="AlOx", dust_c="gra", lpv="2"
+        )
         # no record: the directory name alone must reconstruct the cell
         _write_product(db, WEB.key, cell.label, {}, with_record=False)
         scan = scan_database(db).families["parsec"].products[cell.set.key + "/" + cell.label]
@@ -307,13 +305,20 @@ class TestFourStateConversion:
         # pending: mh -2.0 has nothing on disk
         _write_product(db, WEB.key, complete.label, _expected(complete))
         _write_product(
-            db, WEB.key, complete.label, _expected(complete, "linear"),
-            blocks=bp.expected_linear_ages(), table="output_linear.dat",
+            db,
+            WEB.key,
+            complete.label,
+            _expected(complete, "linear"),
+            blocks=bp.expected_linear_ages(),
+            table="output_linear.dat",
         )
         _write_product(db, WEB.key, log_only.label, _expected(log_only))
         _write_product(
-            db, WEB.key, refetch.label,
-            dict(_expected(refetch), isoc_dlage="0.05"), blocks=71,
+            db,
+            WEB.key,
+            refetch.label,
+            dict(_expected(refetch), isoc_dlage="0.05"),
+            blocks=71,
         )
         report = scan_database(db)
         products = report.families["parsec"].products
@@ -334,8 +339,11 @@ class TestAggregates:
         _write_product(db, WEB.key, web_cell.label, _expected(web_cell))
         coarse_cell = bp.Cell(set=S35, mh=0.0, omega=0.0)
         _write_product(
-            db, S35.key, coarse_cell.label,
-            dict(_expected(coarse_cell), isoc_dlage="0.05"), blocks=71,
+            db,
+            S35.key,
+            coarse_cell.label,
+            dict(_expected(coarse_cell), isoc_dlage="0.05"),
+            blocks=71,
         )
         report = scan_database(db)
         # web fetch target = 28 [M/H] x 3 fetch-stage eta values = 84
@@ -354,8 +362,12 @@ class TestAggregates:
         report = scan_database(db)  # empty database
         totals = report.totals()
         assert totals["complete"] == 0
-        assert totals["incomplete"] == 471 + 6 + 2  # parsec target + mist packages + padova archives
-        assert totals["missing_part_fetches"] == 942 + 6 + 10  # submissions + downloads + padova files
+        assert (
+            totals["incomplete"] == 471 + 6 + 2
+        )  # parsec target + mist packages + padova archives
+        assert (
+            totals["missing_part_fetches"] == 942 + 6 + 10
+        )  # submissions + downloads + padova files
         # the mist family of an empty database is 6 missing packages
         assert report.families["mist"].counts() == {"complete": 0, "incomplete": 6}
 
@@ -411,8 +423,11 @@ class TestRendering:
     def test_markdown_lists_manual_review(self, db: Path):
         cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
         _write_product(
-            db, WEB.key, cell.label,
-            dict(_expected(cell), isoc_dlage="0.05"), blocks=71,
+            db,
+            WEB.key,
+            cell.label,
+            dict(_expected(cell), isoc_dlage="0.05"),
+            blocks=71,
         )
         text = render_markdown(scan_database(db))
         assert "manual review — 1" in text

@@ -79,6 +79,7 @@ class ParsecBlock:
 @dataclass
 class ParsecFile:
     """One parsed CMD isochrone file: table, blocks, and header facts."""
+
     native: NativeTable
     blocks: tuple[ParsecBlock, ...] = ()
     facts: dict = field(default_factory=dict)
@@ -152,8 +153,7 @@ def _require_columns(columns: list[str], required: tuple[str, ...], what: str) -
     for name in required:
         if name not in columns:
             raise UnrecognizedFormatError(
-                f"{what}: required column {name!r} absent from the "
-                f"column-name line"
+                f"{what}: required column {name!r} absent from the column-name line"
             )
 
 
@@ -161,8 +161,7 @@ def _unique_rounded(values: np.ndarray, what: str, rows: str) -> float:
     unique = np.unique(np.round(values, 6))
     if len(unique) != 1:
         raise DataIntegrityError(
-            f"isochrone block at rows {rows} spans {len(unique)} "
-            f"distinct {what}"
+            f"isochrone block at rows {rows} spans {len(unique)} distinct {what}"
         )
     return float(unique[0])
 
@@ -197,8 +196,7 @@ def _scan_cmd_lines(
             continue
         if columns is None:
             raise UnrecognizedFormatError(
-                f"data rows before any column-name line; not a {what} "
-                "isochrone table?"
+                f"data rows before any column-name line; not a {what} isochrone table?"
             )
         acc.data(line.split())
 
@@ -233,9 +231,7 @@ def _cmd_blocks_and_ages(
                     f"line declares {len(columns)}"
                 )
         # every block must restate the file's own column line
-        block_columns = [
-            ln.lstrip("#").split() for ln in g["hdr"] if ln.lstrip("#").split()
-        ]
+        block_columns = [ln.lstrip("#").split() for ln in g["hdr"] if ln.lstrip("#").split()]
         if block_columns and block_columns[0] != columns:
             raise DataIntegrityError(
                 f"isochrone block at rows {start}:{stop} declares columns "
@@ -268,8 +264,7 @@ def _read_cmd_3_9(text: str) -> ParsecFile:
     )
     _require_columns(
         columns,
-        ("Zini", "MH", "logAge", "Mini", "int_IMF", "Mass", "logL", "logTe",
-         "logg", "label"),
+        ("Zini", "MH", "logAge", "Mini", "int_IMF", "Mass", "logL", "logTe", "logg", "label"),
         "CMD 3.9 table",
     )
     # McoreTP / C_O / the LPV columns exist only when the TP-AGB is
@@ -280,9 +275,7 @@ def _read_cmd_3_9(text: str) -> ParsecFile:
     mh_col = columns.index("MH")
 
     groups = acc.finish()
-    if groups and not (
-        groups[0]["hdr"] and groups[0]["hdr"][0].lstrip("#").split() == columns
-    ):
+    if groups and not (groups[0]["hdr"] and groups[0]["hdr"][0].lstrip("#").split() == columns):
         # the first block is introduced by the file-level column line
         groups[0]["hdr"].insert(0, "#" + column_line_text.lstrip("#"))
     arr = np.array(
@@ -312,12 +305,10 @@ def _read_cmd_3_9(text: str) -> ParsecFile:
         header=tuple(header_lines),
         metadata={k: v for k, v in facts.items() if k != "ages"},
         block_metadata=tuple(
-            {"log_age": a, "z": b.z, "y": b.y, "x": b.x, "mh": b.mh}
-            for a, b in zip(ages, blocks)
+            {"log_age": a, "z": b.z, "y": b.y, "x": b.x, "mh": b.mh} for a, b in zip(ages, blocks)
         ),
     )
-    return ParsecFile(native=native, blocks=tuple(blocks), facts=facts,
-                      format="cmd_table_3_9")
+    return ParsecFile(native=native, blocks=tuple(blocks), facts=facts, format="cmd_table_3_9")
 
 
 # -- the documented (readme) layout ---------------------------------------------
@@ -330,9 +321,7 @@ def _read_cmd_documented(text: str) -> ParsecFile:
     )
     for name in ("M_ini", "logTe", "logG"):
         if name not in columns:
-            raise UnrecognizedFormatError(
-                f"required column {name!r} absent from column-name line"
-            )
+            raise UnrecognizedFormatError(f"required column {name!r} absent from column-name line")
     age_name = "log(age/yr)"
     if age_name not in columns:
         raise UnrecognizedFormatError(f"column {age_name!r} not found")
@@ -356,8 +345,7 @@ def _read_cmd_documented(text: str) -> ParsecFile:
         for j, parts in enumerate(g["rows"]):
             if len(parts) != len(columns):
                 raise DataIntegrityError(
-                    f"row {start + j} has {len(parts)} fields, column line "
-                    f"declares {len(columns)}"
+                    f"row {start + j} has {len(parts)} fields, column line declares {len(columns)}"
                 )
         ages.append(_unique_rounded(rows[:, age_col], "age", f"{start}:{stop}"))
         hdr_text = "\n".join(g["hdr"])
@@ -382,12 +370,10 @@ def _read_cmd_documented(text: str) -> ParsecFile:
         header=tuple(header_lines),
         metadata={k: v for k, v in facts.items() if k != "ages"},
         block_metadata=tuple(
-            {"log_age": a, "z": b.z, "y": b.y, "x": b.x}
-            for a, b in zip(ages, blocks)
+            {"log_age": a, "z": b.z, "y": b.y, "x": b.x} for a, b in zip(ages, blocks)
         ),
     )
-    return ParsecFile(native=native, blocks=tuple(blocks), facts=facts,
-                      format="cmd_table")
+    return ParsecFile(native=native, blocks=tuple(blocks), facts=facts, format="cmd_table")
 
 
 def _first(regex: re.Pattern, text: str) -> float | None:
@@ -429,6 +415,5 @@ def parse_parsec_cmd(source: str | os.PathLike | TextIO) -> ParsecFile:
             if _looks_like_columns_documented(tokens):
                 return _read_cmd_documented(text)
     raise UnrecognizedFormatError(
-        "no CMD version echo and no documented-layout column line; "
-        "not a CMD isochrone table?"
+        "no CMD version echo and no documented-layout column line; not a CMD isochrone table?"
     )

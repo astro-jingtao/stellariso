@@ -101,9 +101,7 @@ class TestProvenance:
                     bibcode="2016ApJ...823..102C",
                 ),
             ),
-            software_references=(
-                Reference(citation="MESA r7503 via MIST isochrone service"),
-            ),
+            software_references=(Reference(citation="MESA r7503 via MIST isochrone service"),),
             transformations=("parsed by stellariso.mist.reader",),
         )
         text = json.dumps(prov.to_dict())

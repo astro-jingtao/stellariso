@@ -86,9 +86,7 @@ def _parse_criteria(
     )
 
 
-def _add_selection_flags(
-    parser: argparse.ArgumentParser, states_default: tuple[str, ...]
-) -> None:
+def _add_selection_flags(parser: argparse.ArgumentParser, states_default: tuple[str, ...]) -> None:
     parser.add_argument("--families", nargs="*", default=None)
     parser.add_argument("--collections", nargs="*", default=None)
     parser.add_argument("--labels", nargs="*", default=None)
@@ -101,9 +99,7 @@ def _add_selection_flags(
     parser.add_argument("--states", nargs="*", default=None)
     parser.set_defaults(states_default=states_default)
     parser.add_argument("--target-only", action="store_true")
-    parser.add_argument(
-        "--mh", default=None, help="[M/H] window 'lo:hi' or a comma list"
-    )
+    parser.add_argument("--mh", default=None, help="[M/H] window 'lo:hi' or a comma list")
     parser.add_argument("--omega", default=None)
     parser.add_argument("--eta", default=None)
     parser.add_argument("--n-intpc", default=None)
@@ -116,9 +112,7 @@ def _add_selection_flags(
 def _cmd_export(args: argparse.Namespace) -> int:
     criteria = _parse_criteria(args, default_states=("complete",))
     try:
-        result = export_database(
-            args.database, criteria, name=args.name, checksums=args.checksums
-        )
+        result = export_database(args.database, criteria, name=args.name, checksums=args.checksums)
     except (FileExistsError, NotADirectoryError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -212,9 +206,7 @@ def main(argv: list[str] | None = None) -> int:
     export = sub.add_parser("export", help="write a selection to <db>/export/<name>/")
     export.add_argument("database", type=Path, help="database root")
     export.add_argument("--name", default="selection", help="export directory name")
-    export.add_argument(
-        "--checksums", choices=("recorded", "all"), default="recorded"
-    )
+    export.add_argument("--checksums", choices=("recorded", "all"), default="recorded")
     _add_selection_flags(export, ("complete",))
     export.set_defaults(func=_cmd_export)
 
@@ -240,13 +232,9 @@ def main(argv: list[str] | None = None) -> int:
     refresh.add_argument("database", type=Path, help="database root")
     refresh.set_defaults(func=_cmd_refresh)
 
-    migrate = sub.add_parser(
-        "migrate-manifests", help="rewrite every MANIFEST to clean v2"
-    )
+    migrate = sub.add_parser("migrate-manifests", help="rewrite every MANIFEST to clean v2")
     migrate.add_argument("database", type=Path, help="database root")
-    migrate.add_argument(
-        "--apply", action="store_true", help="write (default is a dry run)"
-    )
+    migrate.add_argument("--apply", action="store_true", help="write (default is a dry run)")
     migrate.set_defaults(func=_cmd_migrate_manifests)
 
     args = parser.parse_args(argv)

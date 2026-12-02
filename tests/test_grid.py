@@ -67,9 +67,7 @@ class TestNearestSelection:
         info = iso.selection_info
         assert info["requested"]["log_age"] == 9.2
         assert info["returned"]["log_age"] == iso.selection["log_age"]
-        assert info["distances"]["log_age"] == pytest.approx(
-            abs(iso.selection["log_age"] - 9.2)
-        )
+        assert info["distances"]["log_age"] == pytest.approx(abs(iso.selection["log_age"] - 9.2))
 
     def test_nearest_exact_hit_no_warning(self, grid):
         with warnings_as_errors():

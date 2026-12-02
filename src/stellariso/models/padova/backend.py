@@ -141,10 +141,14 @@ def _stage_boundaries(anchors: dict[str, float]) -> tuple[np.ndarray, np.ndarray
                 stages.append(stage)
                 break
     if masses and np.any(np.diff(masses) < -1e-9):
-        found = {label: anchors.get(label) for aliases in STAGE_ANCHOR_ALIASES for label in aliases if label in anchors}
+        found = {
+            label: anchors.get(label)
+            for aliases in STAGE_ANCHOR_ALIASES
+            for label in aliases
+            if label in anchors
+        }
         raise DataIntegrityError(
-            "isochsum characteristic points are not in initial-mass order: "
-            f"{found}"
+            f"isochsum characteristic points are not in initial-mass order: {found}"
         )
     return np.asarray(masses), stages
 
@@ -266,8 +270,13 @@ def _p94_phase(nt: NativeTable) -> np.ndarray:
     cheb_end = _p94_cheb_end(log_l, giants, tip, trough)
     wd_start = _p94_wd_start(log_teff, pagb_drop)
     return _p94_stage_array(
-        to=to, tip=tip, cheb_end=cheb_end, pagb_drop=pagb_drop,
-        wd_start=wd_start, wr=wr, n=n,
+        to=to,
+        tip=tip,
+        cheb_end=cheb_end,
+        pagb_drop=pagb_drop,
+        wd_start=wd_start,
+        wr=wr,
+        n=n,
     )
 
 
@@ -317,9 +326,7 @@ def _p94_turnoff(log_teff: np.ndarray, first_drop: int, n: int) -> int | None:
     return to
 
 
-def _p94_wolf_rayet(
-    log_teff: np.ndarray, mini: np.ndarray, to: int
-) -> np.ndarray:
+def _p94_wolf_rayet(log_teff: np.ndarray, mini: np.ndarray, to: int) -> np.ndarray:
     """Stripped hot massive stars: hotter than the turnoff and massive.
 
     Nothing else in these isochrones can be both (blue HB stars stay
@@ -329,18 +336,14 @@ def _p94_wolf_rayet(
     return (log_teff > log_teff[to]) & (mini > _WR_MINI)
 
 
-def _p94_giant_rows(
-    to: int, wr: np.ndarray, pagb_drop: int | None, n: int
-) -> np.ndarray:
+def _p94_giant_rows(to: int, wr: np.ndarray, pagb_drop: int | None, n: int) -> np.ndarray:
     """Living post-main-sequence rows the giant-branch rules classify."""
     limit = pagb_drop if pagb_drop is not None else n
     rows = np.arange(to + 1, limit)
     return rows[~wr[rows]]
 
 
-def _p94_rgb_tip_and_trough(
-    log_l: np.ndarray, rows: np.ndarray
-) -> tuple[int, int]:
+def _p94_rgb_tip_and_trough(log_l: np.ndarray, rows: np.ndarray) -> tuple[int, int]:
     """RGB tip and post-ignition trough among ``rows``.
 
     The tip is the luminosity maximum preceding the largest peak-to-
@@ -359,9 +362,7 @@ def _p94_rgb_tip_and_trough(
     return int(rows[i]), int(rows[j])
 
 
-def _p94_cheb_end(
-    log_l: np.ndarray, rows: np.ndarray, tip: int, trough: int
-) -> int | None:
+def _p94_cheb_end(log_l: np.ndarray, rows: np.ndarray, tip: int, trough: int) -> int | None:
     """Where core He-burning ends: the final run rising above the trough.
 
     Central helium exhaustion leaves no feature in the tabulated
@@ -449,9 +450,7 @@ def _helium_2000(z: float) -> float:
         ) from None
 
 
-def _read_2000(
-    source: str | os.PathLike | TextIO, provenance: Provenance | None
-) -> IsochroneSet:
+def _read_2000(source: str | os.PathLike | TextIO, provenance: Provenance | None) -> IsochroneSet:
     parsed = parse_padova2000(source)
     summary = _load_summary(source)
     identity = padova_identity("2000")
@@ -487,9 +486,7 @@ def _read_2000(
         if summary is not None and key in summary:
             phase = _phase_computation_2000(summary[key])
         elif summary is not None:
-            phase = _phase_unavailable(
-                f"no characteristic points exist for grid point {key}"
-            )
+            phase = _phase_unavailable(f"no characteristic points exist for grid point {key}")
         else:
             phase = _phase_unavailable(
                 "place isochsum.dat (or isochsum.dat.gz) next to isochron.dat"
@@ -503,9 +500,7 @@ def _read_2000(
                 field_specs=specs,
                 provenance=prov,
                 selection=selection,
-                unified_view=UnifiedView(
-                    block_native, specs, computations={"phase": phase}
-                ),
+                unified_view=UnifiedView(block_native, specs, computations={"phase": phase}),
             )
         )
     return IsochroneSet(
@@ -518,9 +513,7 @@ def _read_2000(
     )
 
 
-def _read_1994(
-    source: str | os.PathLike | TextIO, provenance: Provenance | None
-) -> IsochroneSet:
+def _read_1994(source: str | os.PathLike | TextIO, provenance: Provenance | None) -> IsochroneSet:
     parsed = parse_padova1994(source)
     z = parsed.facts["initial_z"]
     y = parsed.facts["initial_helium"]
@@ -554,9 +547,7 @@ def _read_1994(
                 field_specs=specs,
                 provenance=prov,
                 selection=selection,
-                unified_view=UnifiedView(
-                    block_native, specs, computations=dict(_P94_COMPUTATIONS)
-                ),
+                unified_view=UnifiedView(block_native, specs, computations=dict(_P94_COMPUTATIONS)),
             )
         )
     return IsochroneSet(

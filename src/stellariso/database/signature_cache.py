@@ -99,9 +99,7 @@ class SignatureCache:
     def __init__(self, root: str | Path, *, writable: bool = True) -> None:
         """One database's quick-signature cache (a derived accelerator)."""
         self._root = Path(root)
-        self._remapper = _PosixRelativeRemapper(
-            os.path.realpath(str(self._root))
-        )
+        self._remapper = _PosixRelativeRemapper(os.path.realpath(str(self._root)))
         self._store = SignatureStore(
             json_path=str(self._root / SIGNATURE_CACHE_NAME),
             file_remappers=self._remapper,

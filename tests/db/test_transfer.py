@@ -151,21 +151,15 @@ class TestMerge:
         _product(source, cell)
         # a target holding a DIFFERENT but sound log half: right block
         # count, conforming record, different bytes
-        target_dir = _product(
-            target, cell, parts=("log",), log_suffix=b"9.9 9.9 9.9 9.9 9.9\n"
-        )
-        before = sorted(
-            (p.name, p.read_bytes()) for p in target_dir.iterdir() if p.is_file()
-        )
+        target_dir = _product(target, cell, parts=("log",), log_suffix=b"9.9 9.9 9.9 9.9 9.9\n")
+        before = sorted((p.name, p.read_bytes()) for p in target_dir.iterdir() if p.is_file())
         report = merge_database(source, target, log=lambda *_: None)
         assert len(report.conflicts) == 1
         conflict = report.conflicts[0]
         assert conflict.part == "log"
         assert conflict.source_sha != conflict.target_sha
         assert conflict.source_sha == _sha(_table(bp.expected_log_ages()))
-        after = sorted(
-            (p.name, p.read_bytes()) for p in target_dir.iterdir() if p.is_file()
-        )
+        after = sorted((p.name, p.read_bytes()) for p in target_dir.iterdir() if p.is_file())
         assert after == before  # the target was not touched at all
 
     def test_source_needing_review_not_merged(self, tmp_path: Path):
@@ -197,14 +191,10 @@ class TestMerge:
         cell = _cell(-0.2)
         _product(source, cell)
         target_dir = _product(target, cell, parts=("log",), log_blocks=71)
-        before = sorted(
-            (p.name, p.read_bytes()) for p in target_dir.iterdir() if p.is_file()
-        )
+        before = sorted((p.name, p.read_bytes()) for p in target_dir.iterdir() if p.is_file())
         report = merge_database(source, target, log=lambda *_: None)
         assert report.target_needs_review == [f"{WEB.key}/{cell.label}"]
-        after = sorted(
-            (p.name, p.read_bytes()) for p in target_dir.iterdir() if p.is_file()
-        )
+        after = sorted((p.name, p.read_bytes()) for p in target_dir.iterdir() if p.is_file())
         assert after == before
 
     def test_superseded_source_directories_not_merged(self, tmp_path: Path):
@@ -217,9 +207,7 @@ class TestMerge:
         report = merge_database(source, target, log=lambda *_: None)
         assert report.merged_products == [f"{WEB.key}/{cell.label}"]
         assert not (target / "parsec" / WEB.key / "aux_imf_salpeter").exists()
-        assert any(
-            e["directory"].endswith("aux_imf_salpeter") for e in report.source_superseded
-        )
+        assert any(e["directory"].endswith("aux_imf_salpeter") for e in report.source_superseded)
 
     def test_selector_filters_products(self, tmp_path: Path):
         source, target = tmp_path / "src", tmp_path / "dst"
@@ -384,9 +372,7 @@ class TestRsync:
 
     def test_run_without_rsync_fails_loudly(self, tmp_path, monkeypatch):
 
-        monkeypatch.setattr(
-            "shutil.which", lambda name: None, raising=True
-        )
+        monkeypatch.setattr("shutil.which", lambda name: None, raising=True)
         with pytest.raises(FileNotFoundError, match="rsync is not on PATH"):
             run_rsync(tmp_path / "db", tmp_path / "e", "host:/db", log=lambda *_: None)
 
@@ -396,7 +382,13 @@ class TestRefresh:
         db = tmp_path / "db"
         _product(db, _cell(0.0))
         refresh_database(db, log=lambda *_: None)
-        for artifact in ("database.json", "README.md", "unified-parameters.md", "db_status.md", "db_status.json"):
+        for artifact in (
+            "database.json",
+            "README.md",
+            "unified-parameters.md",
+            "db_status.md",
+            "db_status.json",
+        ):
             assert (db / artifact).is_file()
         inventory = json.loads((db / "database.json").read_text(encoding="utf-8"))
         assert inventory["products"][0]["family"] == "parsec"

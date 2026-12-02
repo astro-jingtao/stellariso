@@ -31,39 +31,29 @@ def iso(grid):
 class TestInterpolateAlong:
     def test_linear_reproduces_nodes(self, iso):
         masses = iso.native["initial_mass"]
-        out, _ = interpolate_along(
-            iso, "initial_mass", masses[:5], ["log_surface_gravity"]
-        )
+        out, _ = interpolate_along(iso, "initial_mass", masses[:5], ["log_surface_gravity"])
         assert np.allclose(out["log_surface_gravity"], iso.native["log_g"][:5])
 
     def test_linear_between_nodes(self, iso):
         m = iso.native["initial_mass"]
         mid = 0.5 * (m[10] + m[11])
         out, _ = interpolate_along(iso, "initial_mass", mid, "log_g")
-        expected = 0.5 * (
-            iso.native["log_g"][10] + iso.native["log_g"][11]
-        )
+        expected = 0.5 * (iso.native["log_g"][10] + iso.native["log_g"][11])
         assert out["log_g"][0] == pytest.approx(expected)
 
     def test_unified_field_interpolation(self, iso):
         m = iso.native["initial_mass"]
         mid = 0.5 * (m[10] + m[11])
         out, _ = interpolate_along(iso, "initial_mass", mid, "radius")
-        expected = 0.5 * (
-            10.0 ** iso.native["log_R"][10] + 10.0 ** iso.native["log_R"][11]
-        )
+        expected = 0.5 * (10.0 ** iso.native["log_R"][10] + 10.0 ** iso.native["log_R"][11])
         assert out["radius"][0] == pytest.approx(expected)
 
     def test_pchip_method(self, iso):
         m = iso.native["initial_mass"]
         mid = 0.5 * (m[10] + m[11])
-        out, _ = interpolate_along(
-            iso, "initial_mass", mid, "log_Teff", method="pchip"
-        )
+        out, _ = interpolate_along(iso, "initial_mass", mid, "log_Teff", method="pchip")
         # pchip must lie between the bracketing node values (monotonic data)
-        lo, hi = sorted(
-            (iso.native["log_Teff"][10], iso.native["log_Teff"][11])
-        )
+        lo, hi = sorted((iso.native["log_Teff"][10], iso.native["log_Teff"][11]))
         assert lo - 1e-6 <= out["log_Teff"][0] <= hi + 1e-6
 
     def test_extrapolation_refused(self, iso):
@@ -100,9 +90,7 @@ class TestIsoAt:
         assert value == pytest.approx(iso.native["log_g"][5])
 
     def test_at_all_fields_with_record(self, iso):
-        m = 0.5 * (
-            iso.native["initial_mass"][5] + iso.native["initial_mass"][6]
-        )
+        m = 0.5 * (iso.native["initial_mass"][5] + iso.native["initial_mass"][6])
         values, record = iso.at(m, record=True)
         assert "log_surface_gravity" in values
         assert "radius" in values
@@ -110,9 +98,7 @@ class TestIsoAt:
 
     def test_at_initial_mass_alias(self, iso):
         m = iso.native["initial_mass"][5]
-        assert iso.at_initial_mass(m, "log_Teff") == pytest.approx(
-            iso.native["log_Teff"][5]
-        )
+        assert iso.at_initial_mass(m, "log_Teff") == pytest.approx(iso.native["log_Teff"][5])
 
 
 class TestFacade:

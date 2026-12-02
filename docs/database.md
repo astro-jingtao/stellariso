@@ -112,8 +112,8 @@ Every product directory carries one `MANIFEST.json` in schema `stellariso-manife
 ### Build
 
 ```python
-db = stellariso.build_database("path/to/database")          # complete what is missing
-stellariso.build_database("path/to/database", dry_run=True) # the plan, nothing written
+db = stellariso.build_database("path/to/database")  # complete what is missing
+stellariso.build_database("path/to/database", dry_run=True)  # the plan, nothing written
 ```
 
 ```bash
@@ -167,9 +167,9 @@ Regenerates every derived root artifact from the product directories: `database.
 from stellariso.database.design import SelectionCriteria
 from stellariso.database.transfer import export_database
 
-result = export_database(db, SelectionCriteria(families=("parsec",),
-                                                axes={"mh": (-1.0, 0.0)}),
-                         name="metal-poor")
+result = export_database(
+    db, SelectionCriteria(families=("parsec",), axes={"mh": (-1.0, 0.0)}), name="metal-poor"
+)
 ```
 
 ```bash

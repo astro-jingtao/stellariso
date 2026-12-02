@@ -55,9 +55,7 @@ class NativeTable:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "header", tuple(self.header))
-        object.__setattr__(
-            self, "block_metadata", tuple(dict(b) for b in self.block_metadata)
-        )
+        object.__setattr__(self, "block_metadata", tuple(dict(b) for b in self.block_metadata))
         if not isinstance(self.table, Table):
             raise TypeError("native.table must be an astropy Table")
 

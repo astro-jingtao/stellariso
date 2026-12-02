@@ -162,18 +162,20 @@ _SUPPORTED_FIELDS = _REQUIRED_FIELDS | frozenset({"output_gzip"})
 RADIO_VALUES: dict[str, frozenset[str]] = {
     "cmd_version": frozenset({"3.9"}),
     "track_parsec": frozenset(
-        {"parsec_CAF09_v2.0", "parsec_CAF09_v1.2S", "parsec_CAF09_v1.1",
-         "parsec_CAF09_v1.0"}
+        {"parsec_CAF09_v2.0", "parsec_CAF09_v1.2S", "parsec_CAF09_v1.1", "parsec_CAF09_v1.0"}
     ),
     "track_colibri": frozenset(
-        {"parsec_CAF09_v1.2S_S_LMC_08_web", "parsec_CAF09_v1.2S_S35",
-         "parsec_CAF09_v1.2S_S07", "parsec_CAF09_v1.2S_NOV13", "no"}
+        {
+            "parsec_CAF09_v1.2S_S_LMC_08_web",
+            "parsec_CAF09_v1.2S_S35",
+            "parsec_CAF09_v1.2S_S07",
+            "parsec_CAF09_v1.2S_NOV13",
+            "no",
+        }
     ),
     "track_postagb": frozenset({"no"}),
     "photsys_version": frozenset({"YBC", "YBCnewVega", "odfnew"}),
-    "dust_sourceM": frozenset(
-        {"nodustM", "sil", "AlOx", "dpmod60alox40", "dpmod"}
-    ),
+    "dust_sourceM": frozenset({"nodustM", "sil", "AlOx", "dpmod60alox40", "dpmod"}),
     "dust_sourceC": frozenset({"nodustC", "gra", "AMC", "AMCSIC15"}),
     "kind_interp": frozenset({"1"}),
     "kind_postagb": frozenset({"-1"}),
@@ -383,15 +385,13 @@ def _validate_numeric_fields(merged: dict[str, str]) -> None:
             value = float(merged[name])
         except ValueError:
             raise ValueError(
-                f"CMD form field {name!r} must be numeric, got "
-                f"{merged[name]!r}"
+                f"CMD form field {name!r} must be numeric, got {merged[name]!r}"
             ) from None
         if name in _INTEGER_FIELDS and float(merged[name]) != int(value):
             raise ValueError(f"CMD form field {name!r} must be an integer")
         if (lo is not None and value < lo) or (hi is not None and value > hi):
             raise ValueError(
-                f"CMD form field {name!r}={merged[name]!r} outside the "
-                f"form's range [{lo}, {hi}]"
+                f"CMD form field {name!r}={merged[name]!r} outside the form's range [{lo}, {hi}]"
             )
 
 
@@ -399,14 +399,10 @@ def _validate_ranges(merged: dict[str, str]) -> None:
     """Range families need low <= upp and a non-negative step."""
     for low, upp, step in _RANGE_PAIRS:
         if float(merged[low]) > float(merged[upp]):
-            raise ValueError(
-                f"CMD form range {low}={merged[low]!r} exceeds "
-                f"{upp}={merged[upp]!r}"
-            )
+            raise ValueError(f"CMD form range {low}={merged[low]!r} exceeds {upp}={merged[upp]!r}")
         if step is not None and float(merged[step]) < 0:
             raise ValueError(
-                f"CMD form step {step}={merged[step]!r} must be >= 0 "
-                "(0 selects a single value)"
+                f"CMD form step {step}={merged[step]!r} must be >= 0 (0 selects a single value)"
             )
 
 
@@ -469,16 +465,13 @@ class CmdFieldSet:
     values: tuple[tuple[str, str], ...]
 
     @classmethod
-    def from_overrides(
-        cls, base: Mapping[str, str] | None = None, /, **overrides
-    ) -> CmdFieldSet:
+    def from_overrides(cls, base: Mapping[str, str] | None = None, /, **overrides) -> CmdFieldSet:
         """Build a payload from defaults plus keyword overrides, validated and wire-ordered."""
         merged: dict[str, str] = dict(base if base is not None else DEFAULT_FIELDS)
         unknown = sorted(set(overrides) - _SUPPORTED_FIELDS)
         if unknown:
             raise ValueError(
-                f"unknown CMD form field(s) {unknown}; the form defines "
-                f"{sorted(_SUPPORTED_FIELDS)}"
+                f"unknown CMD form field(s) {unknown}; the form defines {sorted(_SUPPORTED_FIELDS)}"
             )
         merged.update({name: str(value) for name, value in overrides.items()})
         missing = sorted(_REQUIRED_FIELDS - set(merged))
@@ -608,9 +601,7 @@ _WARNING_RE = re.compile(r'<p class="warning">(.*?)</p>', re.DOTALL)
 _ERROR_LINE_RE = re.compile(r"\bError:\s*[^<\n]+")
 _SUBMITTED_RE = re.compile(r"job was submitted on (.*?)\s*<")
 _COMPLETED_RE = re.compile(r"job was completed on (.*?)\s*[.<]")
-_OUTPUT_LINK_RE = re.compile(
-    r"""href=['"]?(\.\./tmp/(output\d+\.dat(?:\.gz)?))['"]?"""
-)
+_OUTPUT_LINK_RE = re.compile(r"""href=['"]?(\.\./tmp/(output\d+\.dat(?:\.gz)?))['"]?""")
 _RETENTION_RE = re.compile(r"will be deleted in ([^<]*?) from now")
 
 
@@ -699,9 +690,7 @@ class CmdFormClient:
     ) -> None:
         """Bind the endpoint version and the HTTP session."""
         if cmd_version not in CMD_ENDPOINTS:
-            raise ValueError(
-                f"unknown CMD version {cmd_version!r}; known: {sorted(CMD_ENDPOINTS)}"
-            )
+            raise ValueError(f"unknown CMD version {cmd_version!r}; known: {sorted(CMD_ENDPOINTS)}")
         self.cmd_version = cmd_version
         self.endpoint = CMD_ENDPOINTS[cmd_version]
         self.session = session if session is not None else _default_session()
@@ -717,11 +706,7 @@ class CmdFormClient:
 
     def submit(self, fields: CmdFieldSet | Mapping[str, str]) -> CmdJob:
         """Run one form submission; returns the completed job."""
-        field_set = (
-            fields
-            if isinstance(fields, CmdFieldSet)
-            else CmdFieldSet.from_mapping(fields)
-        )
+        field_set = fields if isinstance(fields, CmdFieldSet) else CmdFieldSet.from_mapping(fields)
         if self.check_form:
             self._check_against_live_form(field_set)
         resp = self.session.post(
@@ -754,9 +739,7 @@ class CmdFormClient:
             else content.decode("utf-8", "replace")
         )
         lines = text.splitlines()
-        data_rows = sum(
-            1 for ln in lines if ln.strip() and not ln.lstrip().startswith("#")
-        )
+        data_rows = sum(1 for ln in lines if ln.strip() and not ln.lstrip().startswith("#"))
         if data_rows == 0:
             raise CmdFormError(
                 f"CMD form returned a header-only table (0 data rows) for "

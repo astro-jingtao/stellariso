@@ -17,9 +17,9 @@ re-fetched or overwritten.
 ```python
 import stellariso
 
-stellariso.build_database("path/to/db", dry_run=True)   # the plan, with sizes
-db = stellariso.build_database("path/to/db")            # build or complete
-db = stellariso.open_database("path/to/db")             # read-only open
+stellariso.build_database("path/to/db", dry_run=True)  # the plan, with sizes
+db = stellariso.build_database("path/to/db")  # build or complete
+db = stellariso.open_database("path/to/db")  # read-only open
 ```
 
 `build_database` keyword arguments:
@@ -45,11 +45,11 @@ db = stellariso.open_database("path/to/db")             # read-only open
 ## Querying a database
 
 ```python
-db.products_for("mist", "1.2")                          # ProductRecord tuple
+db.products_for("mist", "1.2")  # ProductRecord tuple
 grid = db.grid("mist/1.2", label="vvcrit0.4_full_isos")  # IsochroneGrid
 mist = stellariso.construct("mist/1.2", database=db, label="vvcrit0.4_full_isos")
-db.describe()                                           # human summary
-db.provenance("mist/1.2")                               # full provenance object
+db.describe()  # human summary
+db.provenance("mist/1.2")  # full provenance object
 padova = stellariso.construct("padova/1994", database=db, label="vizier_tables")
 ```
 
@@ -72,8 +72,8 @@ padova = stellariso.construct("padova/1994", database=db, label="vizier_tables")
 ## Moving and merging
 
 ```python
-stellariso.merge_database("subset-db", "target-db")   # pure-copy merge channel
-stellariso.refresh_database("target-db")             # regenerate root artifacts
+stellariso.merge_database("subset-db", "target-db")  # pure-copy merge channel
+stellariso.refresh_database("target-db")  # regenerate root artifacts
 ```
 
 `merge_database` copies selected products in through a verified

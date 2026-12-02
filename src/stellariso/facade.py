@@ -94,9 +94,7 @@ class UnifiedIso(IsochroneGrid, ABC):
 
     def get_log_teff(self, mass: float, log_age: float | None = None, **kw) -> float:
         """log10 effective temperature [K] at (mass, grid coordinates)."""
-        return self.get(
-            "log_effective_temperature", mass, log_age=log_age, **kw
-        )
+        return self.get("log_effective_temperature", mass, log_age=log_age, **kw)
 
     def get_log_luminosity(self, mass: float, log_age: float | None = None, **kw) -> float:
         """log10 luminosity [L_sun] at (mass, grid coordinates)."""
@@ -144,7 +142,9 @@ class UnifiedIso(IsochroneGrid, ABC):
         ]
         for name, values in self.axes.items():
             if values:
-                lines.append(f"axis {name}: {values if len(values) <= 8 else f'{values[0]}..{values[-1]} ({len(values)} values)'}")
+                lines.append(
+                    f"axis {name}: {values if len(values) <= 8 else f'{values[0]}..{values[-1]} ({len(values)} values)'}"
+                )
         return "\n".join(lines)
 
 
@@ -256,9 +256,7 @@ def construct(
     """
     family, release = parse_model_spec(model)
     if release is None:
-        raise ValueError(
-            f"model must be version-qualified, e.g. 'mist/1.2'; got {model!r}"
-        )
+        raise ValueError(f"model must be version-qualified, e.g. 'mist/1.2'; got {model!r}")
     try:
         cls = _REGISTRY[family]
     except KeyError:

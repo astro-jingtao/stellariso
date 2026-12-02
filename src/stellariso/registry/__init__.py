@@ -96,8 +96,7 @@ def _registry() -> dict:
         reg["backends"][declared] = backend
     if not reg["backends"]:
         raise ValueError(
-            f"no model family data files (unified_parameters.json) found "
-            f"under {_MODELS_DIR}"
+            f"no model family data files (unified_parameters.json) found under {_MODELS_DIR}"
         )
     _validate(reg)
     return reg
@@ -118,8 +117,12 @@ def _validate(reg: dict) -> None:
     for name, backend in reg["backends"].items():
         for product_key, product in backend["products"].items():
             _validate_product(
-                name, product_key, product,
-                fields=fields, stages=stages, known_params=known_params,
+                name,
+                product_key,
+                product,
+                fields=fields,
+                stages=stages,
+                known_params=known_params,
             )
 
 
@@ -151,9 +154,7 @@ def _validate_product(
             )
 
 
-def _validate_field_mapping(
-    name: str, product_key: str, mapping: dict, fields: set[str]
-) -> None:
+def _validate_field_mapping(name: str, product_key: str, mapping: dict, fields: set[str]) -> None:
     """Cross-check one field mapping against the unified vocabulary."""
     if mapping["unified"] not in fields:
         raise ValueError(
@@ -182,9 +183,7 @@ def _backend(name: str) -> dict:
         return _registry()["backends"][name.lower()]
     except KeyError:
         known = sorted(_registry()["backends"])
-        raise ValueError(
-            f"no backend {name!r} in the unified registry; known: {known}"
-        ) from None
+        raise ValueError(f"no backend {name!r} in the unified registry; known: {known}") from None
 
 
 def _product(backend: str, product: str) -> dict:
@@ -195,8 +194,7 @@ def _product(backend: str, product: str) -> dict:
         return products[key]
     except KeyError:
         raise ValueError(
-            f"backend {backend!r} has no product {product!r}; "
-            f"known: {sorted(products)}"
+            f"backend {backend!r} has no product {product!r}; known: {sorted(products)}"
         ) from None
 
 
@@ -273,9 +271,7 @@ def field_spec_dict(backend: str, product: str) -> dict[str, FieldSpec]:
     return {spec.name: spec for spec in field_specs(backend, product)}
 
 
-def phase_mapping(
-    backend: str, product: str, variant: str = "standard"
-) -> PhaseMapping:
+def phase_mapping(backend: str, product: str, variant: str = "standard") -> PhaseMapping:
     """The product's versioned native-phase-code -> unified-stage mapping.
 
     ``variant`` selects between a product's declared mappings when it
@@ -375,8 +371,7 @@ def _scalar_value(
         key = chosen["value_from"]
         if key not in dynamic:
             raise KeyError(
-                f"parameter {name!r} wants value_from {key!r}, which the "
-                "reader did not supply"
+                f"parameter {name!r} wants value_from {key!r}, which the reader did not supply"
             )
         return {"value": dynamic[key]}
     if "value" in chosen:
@@ -392,8 +387,7 @@ def _sequence_values(
         key = chosen["values_from"]
         if key not in dynamic:
             raise KeyError(
-                f"parameter {name!r} wants values_from {key!r}, which the "
-                "reader did not supply"
+                f"parameter {name!r} wants values_from {key!r}, which the reader did not supply"
             )
         return {"values": tuple(dynamic[key])}
     if "values" in chosen:

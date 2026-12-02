@@ -34,7 +34,14 @@ from pathlib import Path
 
 from stellariso.models.parsec import blueprint as bp
 
-CATALOG = Path(__file__).parent.parent.parent / "src" / "stellariso" / "models" / "parsec" / "catalog.json"
+CATALOG = (
+    Path(__file__).parent.parent.parent
+    / "src"
+    / "stellariso"
+    / "models"
+    / "parsec"
+    / "catalog.json"
+)
 
 STATIC = {
     "family": "parsec",

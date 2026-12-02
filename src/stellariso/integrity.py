@@ -20,9 +20,7 @@ def sha256_bytes(payload: bytes) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
-def download_file(
-    url: str, target: Path, session: requests.Session
-) -> tuple[str, int]:
+def download_file(url: str, target: Path, session: requests.Session) -> tuple[str, int]:
     """Stream one remote file to its target; return (sha256, size_bytes).
 
     The digest is computed over the bytes as they arrive, so callers
@@ -60,7 +58,5 @@ def verify_checksum(path: str | Path, expected: str | None) -> str:
     """
     actual = sha256_file(path)
     if expected is not None and actual.lower() != expected.lower():
-        raise DataIntegrityError(
-            f"{path}: sha256 {actual} does not match expected {expected}"
-        )
+        raise DataIntegrityError(f"{path}: sha256 {actual} does not match expected {expected}")
     return actual

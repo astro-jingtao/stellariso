@@ -30,9 +30,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument(
-        "database", type=Path, help="database root (created when absent)"
-    )
+    parser.add_argument("database", type=Path, help="database root (created when absent)")
     parser.add_argument(
         "--dry-run",
         action="store_true",

@@ -72,9 +72,7 @@ class TestParameterSpec:
         assert spec.value is None
 
     def test_values_list_coerced_to_tuple(self):
-        spec = ParameterSpec(
-            name="initial_rotation", role=ParameterRole.AXIS, values=[0.0, 0.4]
-        )
+        spec = ParameterSpec(name="initial_rotation", role=ParameterRole.AXIS, values=[0.0, 0.4])
         assert spec.values == (0.0, 0.4)
 
 

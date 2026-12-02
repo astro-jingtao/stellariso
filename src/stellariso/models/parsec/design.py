@@ -79,6 +79,7 @@ def count_blocks(path: Path) -> int | None:
 
 class ParsecAdapter(FamilyAdapter):
     """PARSEC: form-computed cells of the declared blueprint."""
+
     family = "parsec"
 
     # -- enumeration ------------------------------------------------------
@@ -119,9 +120,7 @@ class ParsecAdapter(FamilyAdapter):
             return DirectoryMatch(None, "directory outside the blueprint sets")
         label = directory.name
         if label.startswith("aux_"):
-            return DirectoryMatch(
-                None, "option-variation table outside the uniform design"
-            )
+            return DirectoryMatch(None, "option-variation table outside the uniform design")
         payload = _load_any_payload(directory)
         cell = _cell_of_payload(payload) if payload else None
         labeled = _cell_of_label(ts, label)
@@ -172,14 +171,12 @@ class ParsecAdapter(FamilyAdapter):
         recorded = entry.get("sha256")
         if recorded is None:
             return None, [
-                f"{part.filename}: no sha256 recorded in its MANIFEST; "
-                "integrity not verified"
+                f"{part.filename}: no sha256 recorded in its MANIFEST; integrity not verified"
             ]
         actual = cache.sha256(table) if cache is not None else sha256_file(table)
         if actual != recorded:
             return (
-                f"{part.filename}: sha256 mismatch — recorded {recorded}, "
-                f"file hashes {actual}"
+                f"{part.filename}: sha256 mismatch — recorded {recorded}, file hashes {actual}"
             ), []
         return None, []
 
@@ -219,8 +216,7 @@ class ParsecAdapter(FamilyAdapter):
             reasons.append(f"{part.name}-age table missing or unreadable")
         elif blocks != expected_blocks:
             reasons.append(
-                f"{part.name}-age table has {blocks} isochrones, "
-                f"design expects {expected_blocks}"
+                f"{part.name}-age table has {blocks} isochrones, design expects {expected_blocks}"
             )
         if reasons:
             return PartVerdict.nonconforming(*reasons)
@@ -246,9 +242,7 @@ class ParsecAdapter(FamilyAdapter):
         fields = CmdFieldSet.from_overrides(
             **(cell.log_fields() if part.name == "log" else cell.linear_fields())
         )
-        log(
-            f"submitting form job for {design.relative_dir} ({part.name}-age grid)"
-        )
+        log(f"submitting form job for {design.relative_dir} ({part.name}-age grid)")
         job = client.submit(fields)
         out = client.fetch_output(job)
         expected = cell.set.verify_header
@@ -289,9 +283,7 @@ class ParsecAdapter(FamilyAdapter):
         tls_dir = Path(database) / ".tls"
         tls_dir.mkdir(parents=True, exist_ok=True)
         combined = tls_dir / "parsec-ca-bundle.pem"
-        combined.write_bytes(
-            Path(certifi.where()).read_bytes() + b"\n" + intermediate.read_bytes()
-        )
+        combined.write_bytes(Path(certifi.where()).read_bytes() + b"\n" + intermediate.read_bytes())
         session = requests.Session()
         session.headers["User-Agent"] = "stellariso (isochrone database builder)"
         session.verify = str(combined)
@@ -393,7 +385,9 @@ class ParsecAdapter(FamilyAdapter):
                 target_note = (
                     " (sparse slice: anchors "
                     + ", ".join(f"{v:+g}" for v in bp.SPARSE_ANCHOR_MH)
-                    + " + window edges; eta " + eta_stage + ", canonical dust/LPV)"
+                    + " + window edges; eta "
+                    + eta_stage
+                    + ", canonical dust/LPV)"
                 )
             else:
                 target_note = " (full [M/H] extent; eta " + eta_stage + ", canonical dust/LPV)"
@@ -403,9 +397,7 @@ class ParsecAdapter(FamilyAdapter):
             )
         return lines
 
-    def matches_criteria(
-        self, design: ProductDesign, criteria: SelectionCriteria
-    ) -> bool:
+    def matches_criteria(self, design: ProductDesign, criteria: SelectionCriteria) -> bool:
         """Narrow selection to the blueprint axes ([M/H], rotation, eta, dust, LPV)."""
         if not super().matches_criteria(design, criteria):
             return False
@@ -414,7 +406,6 @@ class ParsecAdapter(FamilyAdapter):
             if not _axis_matches(cell, name, wanted):
                 return False
         return True
-
 
 
 _AXIS_FILTERS = ("mh", "omega", "eta", "n_inTPC", "dust_m", "dust_c", "lpv", "tier")
@@ -435,9 +426,7 @@ def _axis_matches(cell: bp.Cell, name: str, wanted: Any) -> bool:
     for axis in ("omega", "eta", "dust_m", "dust_c", "lpv"):
         if name == axis:
             return getattr(cell, axis) in _as_list(wanted)
-    raise ValueError(
-        f"unknown PARSEC axis filter {name!r} (known: {_AXIS_FILTERS})"
-    )
+    raise ValueError(f"unknown PARSEC axis filter {name!r} (known: {_AXIS_FILTERS})")
 
 
 def _as_list(value: Any, cast: Callable[[Any], Any] | None = None) -> tuple:
@@ -454,10 +443,7 @@ def _as_list(value: Any, cast: Callable[[Any], Any] | None = None) -> tuple:
 def _cell_index(ts_key: str) -> dict[tuple, bp.Cell]:
     """Axis tuple -> designed cell, for one set (built once per set)."""
     ts = bp.TRACK_SETS[ts_key]
-    return {
-        (c.mh, c.omega, c.eta, c.n_intpc, c.dust_m, c.dust_c, c.lpv): c
-        for c in bp.cells(ts)
-    }
+    return {(c.mh, c.omega, c.eta, c.n_intpc, c.dust_m, c.dust_c, c.lpv): c for c in bp.cells(ts)}
 
 
 def _find_cell(
@@ -494,8 +480,13 @@ def _cell_of_payload(payload: dict[str, str]) -> bp.Cell | None:
         return None
     return _find_cell(
         bp.TRACK_SETS[key],
-        mh=mh, omega=omega, eta=eta, n_intpc=n_intpc,
-        dust_m=dust_m, dust_c=dust_c, lpv=lpv,
+        mh=mh,
+        omega=omega,
+        eta=eta,
+        n_intpc=n_intpc,
+        dust_m=dust_m,
+        dust_c=dust_c,
+        lpv=lpv,
     )
 
 
@@ -532,8 +523,13 @@ def _cell_of_label(ts: bp.TrackSet, label: str) -> bp.Cell | None:
     lpv = bp.CANONICAL_LPV if lpv is None else lpv
     return _find_cell(
         ts,
-        mh=mh, omega=omega, eta=eta, n_intpc=n_intpc,
-        dust_m=dust_m, dust_c=dust_c, lpv=lpv,
+        mh=mh,
+        omega=omega,
+        eta=eta,
+        n_intpc=n_intpc,
+        dust_m=dust_m,
+        dust_c=dust_c,
+        lpv=lpv,
     )
 
 
@@ -543,8 +539,10 @@ def _strip_axis_suffixes(label: str) -> dict[str, Any]:
     Returns the remaining text under ``"text"`` plus every axis value
     peeled off (each at most once, in emitted order).
     """
-    def strip_listed(text: str, *, marker: str, values: tuple[str, ...],
-                     cast: Callable[[str], Any]) -> tuple[Any, str] | None:
+
+    def strip_listed(
+        text: str, *, marker: str, values: tuple[str, ...], cast: Callable[[str], Any]
+    ) -> tuple[Any, str] | None:
         if not text.endswith(tuple(f"{marker}{v}" for v in values)):
             return None
         head, _, value = text.rpartition(marker)

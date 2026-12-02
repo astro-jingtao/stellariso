@@ -103,9 +103,7 @@ class TestBackendObjects:
         iso = set_[0]
         assert np.array_equal(iso.unified["initial_mass"], iso.native["M_ini"])
         assert np.array_equal(iso.unified["current_mass"], iso.native["M_act"])
-        assert np.array_equal(
-            iso.unified["log_surface_gravity"], iso.native["logG"]
-        )
+        assert np.array_equal(iso.unified["log_surface_gravity"], iso.native["logG"])
         # every declared field resolves against real columns
         for name, spec in iso.field_specs.items():
             assert spec.native_name in iso.native.columns, name

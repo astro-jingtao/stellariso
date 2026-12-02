@@ -163,9 +163,7 @@ def _parse_cell(text: str, field: str, sl: slice, row: int) -> float:
         ) from exc
 
 
-def _rows_to_table(
-    lines: list[str], fields: list[tuple[str, slice]], first_row: int
-) -> Table:
+def _rows_to_table(lines: list[str], fields: list[tuple[str, slice]], first_row: int) -> Table:
     data = np.empty((len(lines), len(fields)), dtype=np.float64)
     for r, line in enumerate(lines):
         for c, (name, sl) in enumerate(fields):
@@ -234,6 +232,7 @@ class PadovaIsochronBlock:
 @dataclass
 class Padova2000File:
     """One parsed 2000-layout file: table, blocks, and header facts."""
+
     native: NativeTable
     blocks: tuple[PadovaIsochronBlock, ...]
     facts: dict[str, Any] = field(default_factory=dict)
@@ -244,8 +243,7 @@ def parse_padova2000(source: str | os.PathLike | TextIO) -> Padova2000File:
     lines = read_data_lines(source)
     if sniff_layout(lines) != "2000":
         raise UnrecognizedFormatError(
-            "not a padova/2000 isochron.dat table (fixed-width, Lrecl 142, "
-            "FLUM at bytes 132-142)"
+            "not a padova/2000 isochron.dat table (fixed-width, Lrecl 142, FLUM at bytes 132-142)"
         )
     table = _rows_to_table(lines, _ISOCHRON_2000_FIELDS, 0)
 
@@ -278,9 +276,7 @@ def parse_padova2000(source: str | os.PathLike | TextIO) -> Padova2000File:
 
     keys = {(b.overshoot, b.z, b.log_age) for b in blocks}
     if len(keys) != len(blocks):
-        raise DataIntegrityError(
-            "isochron.dat repeats an (Overshoot, Z, log(age)) grid point"
-        )
+        raise DataIntegrityError("isochron.dat repeats an (Overshoot, Z, log(age)) grid point")
     facts = {
         "release": "2000",
         "n_isochrones": len(blocks),
@@ -292,8 +288,7 @@ def parse_padova2000(source: str | os.PathLike | TextIO) -> Padova2000File:
         header=(),
         metadata=facts,
         block_metadata=tuple(
-            {"overshoot": b.overshoot, "z": b.z, "log_age": b.log_age}
-            for b in blocks
+            {"overshoot": b.overshoot, "z": b.z, "log_age": b.log_age} for b in blocks
         ),
     )
     return Padova2000File(native=native, blocks=tuple(blocks), facts=facts)
@@ -325,9 +320,7 @@ def parse_padova2000_summary(
             log_age = float(line[20:25])
             mini = float(line[26:32])
         except ValueError as exc:
-            raise DataIntegrityError(
-                f"isochsum.dat row {i + 1} does not parse: {exc}"
-            ) from exc
+            raise DataIntegrityError(f"isochsum.dat row {i + 1} does not parse: {exc}") from exc
         stage = line[85:89].strip()
         if stage not in boundary_labels:
             continue
@@ -350,6 +343,7 @@ class PadovaTableBlock:
 @dataclass
 class Padova1994File:
     """One parsed 1994-layout file: table, blocks, and header facts."""
+
     native: NativeTable
     blocks: tuple[PadovaTableBlock, ...]
     facts: dict[str, Any] = field(default_factory=dict)
@@ -395,17 +389,11 @@ def parse_padova1994(source: str | os.PathLike | TextIO) -> Padova1994File:
                     f"isochrone block at row {start + 1} of {name} spans "
                     f"{len(ages)} distinct log(Age) values: {ages[:5]}"
                 )
-            blocks.append(
-                PadovaTableBlock(
-                    log_age=float(ages[0]), row_start=start, row_stop=i
-                )
-            )
+            blocks.append(PadovaTableBlock(log_age=float(ages[0]), row_start=start, row_stop=i))
             start = i
     ages_seen = [b.log_age for b in blocks]
     if len(set(ages_seen)) != len(ages_seen):
-        raise DataIntegrityError(
-            f"{name} repeats a log(Age) isochrone in a non-contiguous block"
-        )
+        raise DataIntegrityError(f"{name} repeats a log(Age) isochrone in a non-contiguous block")
 
     facts = {
         "release": "1994",

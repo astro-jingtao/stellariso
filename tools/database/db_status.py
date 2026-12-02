@@ -62,9 +62,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {args.database} is not a database directory", file=sys.stderr)
         return 2
 
-    report = scan_database(
-        args.database, families=args.families, cache=not args.no_cache
-    )
+    report = scan_database(args.database, families=args.families, cache=not args.no_cache)
     if args.stdout:
         print(render_markdown(report), end="")
     else:

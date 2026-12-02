@@ -130,9 +130,7 @@ def _bridge_parts(raw: dict) -> dict:
     elif isinstance(blueprint, dict) and isinstance(blueprint.get("parts"), dict):
         parts = {name: dict(entry) for name, entry in blueprint["parts"].items()}
     kind = raw.get("kind")
-    if "log" not in parts and (
-        kind == "cmd_form_isochrones" or raw.get("acquisition_record")
-    ):
+    if "log" not in parts and (kind == "cmd_form_isochrones" or raw.get("acquisition_record")):
         parts["log"] = {
             key: raw[key]
             for key in ("sha256", "size_bytes", "n_data_rows", "retrieved_at", "url")
@@ -259,8 +257,7 @@ def _upgrade_one(raw: dict) -> tuple[dict, tuple[str, ...]]:
     top_sha = raw.get("sha256")
     if log_sha and top_sha and log_sha != top_sha:
         reasons.append(
-            f"conflicting sha256 for the log part: top-level {top_sha} vs "
-            f"blueprint {log_sha}"
+            f"conflicting sha256 for the log part: top-level {top_sha} vs blueprint {log_sha}"
         )
     if reasons:
         return {}, tuple(reasons)
@@ -342,9 +339,7 @@ def upgrade_manifests(
         if not _carries_equivalently({**upgraded, "schema": SCHEMA}, raw):
             # Defensive: the equivalence is structural; if a shape ever
             # defeats it, refuse rather than write a lossy manifest.
-            report.failed.append(
-                ManifestUpgradeFailure(rel, ("upgrade would lose information",))
-            )
+            report.failed.append(ManifestUpgradeFailure(rel, ("upgrade would lose information",)))
             continue
         if not dry_run:
             write_manifest(manifest_path, upgraded)

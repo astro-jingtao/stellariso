@@ -196,15 +196,11 @@ class TestUpgrade:
         conflicted = json.loads(json.dumps(BLUEPRINT_FORM))
         conflicted["sha256"] = "z" * 64  # disagrees with blueprint parts log
         db = self._db(tmp_path, ("parsec/web/mh_p0.0", conflicted))
-        before = (db / "parsec" / "web" / "mh_p0.0" / "MANIFEST.json").read_text(
-            encoding="utf-8"
-        )
+        before = (db / "parsec" / "web" / "mh_p0.0" / "MANIFEST.json").read_text(encoding="utf-8")
         report = upgrade_manifests(db)
         assert [f.directory for f in report.failed] == ["parsec/web/mh_p0.0"]
         assert "conflicting sha256" in report.failed[0].reasons[0]
-        after = (db / "parsec" / "web" / "mh_p0.0" / "MANIFEST.json").read_text(
-            encoding="utf-8"
-        )
+        after = (db / "parsec" / "web" / "mh_p0.0" / "MANIFEST.json").read_text(encoding="utf-8")
         assert after == before  # refused means untouched
 
     def test_unknown_schema_refused(self, tmp_path: Path):
@@ -223,16 +219,13 @@ class TestUpgrade:
 
     def test_dry_run_writes_nothing(self, tmp_path: Path):
         db = self._db(tmp_path, ("mist/1.2/prod", RUN4_PACKAGE))
-        before = (db / "mist" / "1.2" / "prod" / "MANIFEST.json").read_text(
-            encoding="utf-8"
-        )
+        before = (db / "mist" / "1.2" / "prod" / "MANIFEST.json").read_text(encoding="utf-8")
         report = upgrade_manifests(db, dry_run=True)
         assert report.upgraded == ["mist/1.2/prod"]
         assert report.dry_run is True
-        assert (
-            (db / "mist" / "1.2" / "prod" / "MANIFEST.json").read_text(encoding="utf-8")
-            == before
-        )
+        assert (db / "mist" / "1.2" / "prod" / "MANIFEST.json").read_text(
+            encoding="utf-8"
+        ) == before
 
     def test_local_files_manifest_upgraded(self, tmp_path: Path):
         db = self._db(

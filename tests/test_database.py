@@ -113,14 +113,9 @@ def _tarball_with_iso(arcname: str = "MIST_v1.2_feh_m1.00_test.iso") -> bytes:
 @pytest.fixture
 def fake_env(monkeypatch, tmp_path):
     payload = _tarball_with_iso()
-    mapping = {
-        product["url"]: payload
-        for product in FAKE_CATALOG["releases"][0]["products"]
-    }
+    mapping = {product["url"]: payload for product in FAKE_CATALOG["releases"][0]["products"]}
     session = FakeStreamSession(mapping)
-    monkeypatch.setattr(
-        "stellariso.models.mist.design.load_catalog", lambda family: FAKE_CATALOG
-    )
+    monkeypatch.setattr("stellariso.models.mist.design.load_catalog", lambda family: FAKE_CATALOG)
     return session, tmp_path / "db"
 
 
@@ -153,9 +148,7 @@ class TestBuildDatabase:
                 rot=label.split("_")[0].removeprefix("vvcrit")
             )
             assert archive.exists()
-            manifest = json.loads(
-                (product_dir / "MANIFEST.json").read_text(encoding="utf-8")
-            )
+            manifest = json.loads((product_dir / "MANIFEST.json").read_text(encoding="utf-8"))
             assert manifest["schema"] == "stellariso-manifest/2"
             assert manifest["family"] == "mist"
             assert manifest["release"] == "1.2"
@@ -166,7 +159,9 @@ class TestBuildDatabase:
             assert manifest["extracted"] is True
             assert any(p.suffix == ".iso" for p in product_dir.rglob("*.iso"))
         # the archive itself always stays next to its extraction
-        assert (db_path / "mist" / "1.2" / "vvcrit0.4_full_isos" / "MIST_v1.2_vvcrit0.4_full_isos.txz").exists()
+        assert (
+            db_path / "mist" / "1.2" / "vvcrit0.4_full_isos" / "MIST_v1.2_vvcrit0.4_full_isos.txz"
+        ).exists()
         # self-containment artifacts
         assert (db_path / "database.json").exists()
         assert (db_path / "README.md").exists()
@@ -303,9 +298,7 @@ class TestOpenDatabase:
         # archives-only: nothing extracted at build time
         build_database(db_path, models=["mist"], session=session, extract=False)
         product_dir = db_path / "mist" / "1.2" / "vvcrit0.4_full_isos"
-        manifest = json.loads(
-            (product_dir / "MANIFEST.json").read_text(encoding="utf-8")
-        )
+        manifest = json.loads((product_dir / "MANIFEST.json").read_text(encoding="utf-8"))
         assert (product_dir / "MIST_v1.2_vvcrit0.4_full_isos.txz").exists()
         assert manifest["n_data_files"] == 0
         assert manifest["extracted"] is False
@@ -313,9 +306,7 @@ class TestOpenDatabase:
         db = open_database(db_path)
         grid = db.grid("mist/1.2", label="vvcrit0.4_full_isos")
         assert len(grid) > 0
-        manifest = json.loads(
-            (product_dir / "MANIFEST.json").read_text(encoding="utf-8")
-        )
+        manifest = json.loads((product_dir / "MANIFEST.json").read_text(encoding="utf-8"))
         assert manifest["extracted"] is True
         assert manifest["n_data_files"] > 0
         # a tampered archive fails verification instead of extracting
@@ -406,7 +397,9 @@ class TestZipProductsAndCaBundle:
                 }
             ],
         }
-        session = FakeStreamSession({zip_catalog["releases"][0]["products"][0]["url"]: buf.getvalue()})
+        session = FakeStreamSession(
+            {zip_catalog["releases"][0]["products"][0]["url"]: buf.getvalue()}
+        )
         monkeypatch.setattr(
             "stellariso.models.mist.design.load_catalog", lambda family: zip_catalog
         )
@@ -427,14 +420,12 @@ class TestZipProductsAndCaBundle:
         content = bundle.read_bytes()
         certifi_pem = Path(certifi.where()).read_bytes()
         shipped = (
-            Path(stellariso.__file__).parent
-            / "models" / "parsec" / "ZeroSSLRSADVSSLCA2.crt"
+            Path(stellariso.__file__).parent / "models" / "parsec" / "ZeroSSLRSADVSSLCA2.crt"
         ).read_bytes()
         assert certifi_pem[:100] in content
         assert shipped in content  # the bundled intermediate was appended
         assert content.count(b"BEGIN CERTIFICATE") == (
-            certifi_pem.count(b"BEGIN CERTIFICATE")
-            + shipped.count(b"BEGIN CERTIFICATE")
+            certifi_pem.count(b"BEGIN CERTIFICATE") + shipped.count(b"BEGIN CERTIFICATE")
         )
 
 
@@ -453,9 +444,7 @@ class TestFormProducts:
             "committed",
             lambda self: iter([adapter._design_of_cell(cell)]),
         )
-        monkeypatch.setattr(
-            ParsecAdapter, "fetch_client", lambda self, session=None: client
-        )
+        monkeypatch.setattr(ParsecAdapter, "fetch_client", lambda self, session=None: client)
         db = build_database(tmp_path / "db", models=["parsec"], form_pause=0.0)
         assert len(client.submissions) == 2  # both age grids, log first
         assert client.submissions[0]["isoc_isagelog"] == "1"
@@ -464,9 +453,7 @@ class TestFormProducts:
         assert (directory / "output.dat").exists()
         assert (directory / "output_linear.dat").exists()
 
-    def test_dry_run_reports_the_fetch_plan_without_submitting(
-        self, tmp_path, capsys
-    ):
+    def test_dry_run_reports_the_fetch_plan_without_submitting(self, tmp_path, capsys):
         build_database(tmp_path / "db", dry_run=True)
         out = capsys.readouterr().out
         assert "471 fetch-stage cells" in out

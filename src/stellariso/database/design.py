@@ -333,8 +333,7 @@ def adapter_for(family: str) -> FamilyAdapter:
         return _ADAPTERS[family]
     except KeyError:
         raise UnsupportedModelError(
-            f"no family adapter registered for {family!r}; "
-            f"registered families: {sorted(_ADAPTERS)}"
+            f"no family adapter registered for {family!r}; registered families: {sorted(_ADAPTERS)}"
         ) from None
 
 

@@ -79,7 +79,6 @@ class TestFieldSpecs:
             for product in product_names(backend):
                 for spec in field_specs(backend, product):
                     if spec.origin is FieldOrigin.TRANSFORMED_NATIVE:
-
                         assert spec.transformation in TRANSFORMATIONS
                         assert spec.native_unit is not None
 
@@ -136,10 +135,7 @@ class TestResolveParametersMist:
     }
 
     def test_roles_and_values(self):
-        specs = {
-            p.name: p
-            for p in resolve_parameters("mist", "isochrones", self.DYNAMIC)
-        }
+        specs = {p.name: p for p in resolve_parameters("mist", "isochrones", self.DYNAMIC)}
         assert specs["log_age"].role is ParameterRole.AXIS
         assert specs["log_age"].values == (9.0, 9.5)
         assert specs["log_age"].unit == "dex(log10(age/yr))"
@@ -187,10 +183,7 @@ class TestResolveParametersParsec:
         assert specs["initial_rotation"].role is ParameterRole.NOT_APPLICABLE
 
     def test_cmd_table_without_z_or_eta_selects_fallbacks(self):
-        specs = {
-            p.name: p
-            for p in resolve_parameters("parsec", "cmd_table", {"log_age": (9.0,)})
-        }
+        specs = {p.name: p for p in resolve_parameters("parsec", "cmd_table", {"log_age": (9.0,)})}
         assert specs["initial_z"].role is ParameterRole.IMPLICIT
         assert specs["initial_z"].status == "not_in_file"
         assert "eta_reimers" not in specs
@@ -212,9 +205,11 @@ class TestReferencesAndNotes:
 class TestGeneratedDocument:
     def test_docs_unified_parameters_md_is_current(self):
         result = subprocess.run(
-            [sys.executable,
-             str(REPO_ROOT / "tools" / "generator" / "generate_parameter_docs.py"),
-             "--check"],
+            [
+                sys.executable,
+                str(REPO_ROOT / "tools" / "generator" / "generate_parameter_docs.py"),
+                "--check",
+            ],
             capture_output=True,
             text=True,
             cwd=REPO_ROOT,

@@ -134,7 +134,8 @@ class TestAxisApplicability:
         assert ts.lpv_values == LPV_VALUES
 
     @pytest.mark.parametrize(
-        "key", ["v1.2S_no_colibri", "v1.1", "v1.0", "v2.0"],
+        "key",
+        ["v1.2S_no_colibri", "v1.1", "v1.0", "v2.0"],
     )
     def test_no_tp_agb_sets_collapse_dust_and_lpv(self, key):
         # 17-column outputs without period or TP-AGB columns (and v2.0,
@@ -148,8 +149,8 @@ class TestAxisApplicability:
         assert ts.n_intpc_values == (CANONICAL_N_INTPC,)
 
     @pytest.mark.parametrize(
-        "key", ["v1.2S_COLIBRI_web", "v1.2S_COLIBRI_S35", "v1.2S_COLIBRI_S07",
-                "v1.2S_COLIBRI_PR16"],
+        "key",
+        ["v1.2S_COLIBRI_web", "v1.2S_COLIBRI_S35", "v1.2S_COLIBRI_S07", "v1.2S_COLIBRI_PR16"],
     )
     def test_colibri_sets_carry_every_axis(self, key):
         ts = TRACK_SETS[key]
@@ -183,9 +184,7 @@ class TestCellEnumeration:
     def test_cell_labels_canonical_are_run4_labels(self):
         ts = TRACK_SETS["v1.2S_COLIBRI_web"]
         assert Cell(set=ts, mh=0.0, omega=0.0).label == "mh_p0.0"
-        assert Cell(set=ts, mh=-2.2, omega=0.0).relative_dir == (
-            "v1.2S_COLIBRI_web/mh_m2.2"
-        )
+        assert Cell(set=ts, mh=-2.2, omega=0.0).relative_dir == ("v1.2S_COLIBRI_web/mh_m2.2")
         v2 = TRACK_SETS["v2.0"]
         assert Cell(set=v2, mh=0.3, omega=0.4).label == "mh_p0.3_w0.40"
         assert Cell(set=v2, mh=-2.19, omega=0.99).label == "mh_m2.19_w0.99"
@@ -324,8 +323,9 @@ class TestPayloads:
 
     def test_axis_values_reach_the_payload(self):
         ts = TRACK_SETS["v1.2S_COLIBRI_web"]
-        cell = Cell(set=ts, mh=0.0, omega=0.0, eta=0.5, n_intpc=20,
-                    dust_m="AlOx", dust_c="gra", lpv="1")
+        cell = Cell(
+            set=ts, mh=0.0, omega=0.0, eta=0.5, n_intpc=20, dust_m="AlOx", dust_c="gra", lpv="1"
+        )
         fields = cell.log_fields()
         assert fields["eta_reimers"] == "0.5"
         assert fields["n_inTPC"] == "20"
@@ -349,12 +349,22 @@ class TestPayloads:
                         for dust_m in (ts.dust_m_values[0], ts.dust_m_values[-1]):
                             for dust_c in (ts.dust_c_values[0], ts.dust_c_values[-1]):
                                 for lpv in ts.lpv_values:
-                                    cell = Cell(set=ts, mh=mh, omega=0.0, eta=eta,
-                                                n_intpc=n_intpc, dust_m=dust_m,
-                                                dust_c=dust_c, lpv=lpv)
+                                    cell = Cell(
+                                        set=ts,
+                                        mh=mh,
+                                        omega=0.0,
+                                        eta=eta,
+                                        n_intpc=n_intpc,
+                                        dust_m=dust_m,
+                                        dust_c=dust_c,
+                                        lpv=lpv,
+                                    )
                                     CmdFieldSet.from_overrides(
-                                        **(cell.log_fields() if which == "log"
-                                           else cell.linear_fields())
+                                        **(
+                                            cell.log_fields()
+                                            if which == "log"
+                                            else cell.linear_fields()
+                                        )
                                     )
 
     def test_omega_warning_stays_silent_for_designed_cells(self):

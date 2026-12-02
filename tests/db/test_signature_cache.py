@@ -51,9 +51,7 @@ def _mist_product(root: Path) -> Path:
             {
                 "schema": "stellariso-manifest/2",
                 "family": "mist",
-                "parts": {
-                    "archive": {"file": archive.name, "sha256": sha256_file(archive)}
-                },
+                "parts": {"archive": {"file": archive.name, "sha256": sha256_file(archive)}},
             }
         ),
         encoding="utf-8",
@@ -210,12 +208,8 @@ class TestCrossOsKeys:
             st = path.stat()
             win_path = "\\".join((r"E:\db", *path.relative_to(tmp_path).parts))
             rel = windows.remap(win_path)
-            entries[f"{rel}_{st.st_size}_{st.st_mtime_ns}"] = {
-                "sha256": sha256_file(path)
-            }
-        (tmp_path / SIGNATURE_CACHE_NAME).write_text(
-            json.dumps(entries), encoding="utf-8"
-        )
+            entries[f"{rel}_{st.st_size}_{st.st_mtime_ns}"] = {"sha256": sha256_file(path)}
+        (tmp_path / SIGNATURE_CACHE_NAME).write_text(json.dumps(entries), encoding="utf-8")
         reads = {"n": 0}
         real = sig_mod.sha256_file
 
@@ -226,10 +220,7 @@ class TestCrossOsKeys:
         monkeypatch.setattr(sig_mod, "sha256_file", _counting)
         report = scan_database(tmp_path)
         assert reads["n"] == 0
-        assert (
-            report.families["mist"].products["1.2/vvcrit0.4_full_isos"].state
-            == "complete"
-        )
+        assert report.families["mist"].products["1.2/vvcrit0.4_full_isos"].state == "complete"
 
 
 class TestScanIntegration:
@@ -248,9 +239,11 @@ class TestScanIntegration:
         # not serve the old answer
         archive.write_bytes(b"payloaX")
         for kwargs in ({}, {"cache": False}):
-            scan = scan_database(tmp_path, **kwargs).families["mist"].products[
-                "1.2/vvcrit0.4_full_isos"
-            ]
+            scan = (
+                scan_database(tmp_path, **kwargs)
+                .families["mist"]
+                .products["1.2/vvcrit0.4_full_isos"]
+            )
             assert scan.state == "incomplete"
             assert scan.needs_review
 

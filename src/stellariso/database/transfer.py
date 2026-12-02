@@ -74,9 +74,7 @@ def _selected(
             if scan.directory is None:
                 continue
             if criteria is not None:
-                if not adapter_for(scan.design.family).matches_criteria(
-                    scan.design, criteria
-                ):
+                if not adapter_for(scan.design.family).matches_criteria(scan.design, criteria):
                     continue
                 if scan.state not in criteria.states:
                     continue
@@ -96,6 +94,7 @@ def _part_sha(manifest: dict, part_name: str) -> str | None:
 @dataclass(frozen=True)
 class MergeConflict:
     """One part left untouched because source and target disagree."""
+
     product: str
     part: str
     source_sha: str | None
@@ -201,11 +200,7 @@ def _merge_product(
     t_dir_exists = t_scan is not None and t_scan.directory is not None
 
     if not t_dir_exists:
-        disowned = [
-            p.name
-            for p in design.parts
-            if s_scan.parts[p.name].kind == "nonconforming"
-        ]
+        disowned = [p.name for p in design.parts if s_scan.parts[p.name].kind == "nonconforming"]
         if not disowned:
             _merge_whole_directory(
                 s_scan, staging, target_dir, design=design, report=report, log=log
@@ -215,15 +210,26 @@ def _merge_product(
             # data never propagates (the parts it leaves behind count as
             # missing and may be fetched fresh later)
             _build_from_sound_parts(
-                s_scan, s_manifest, target_dir,
-                ok_parts=ok_parts, key=key, rel=rel, report=report, log=log,
+                s_scan,
+                s_manifest,
+                target_dir,
+                ok_parts=ok_parts,
+                key=key,
+                rel=rel,
+                report=report,
+                log=log,
             )
         return
 
     # the target directory exists: part-level completion of its misses
     _complete_missing_parts(
-        s_scan, s_manifest, t_scan, target_dir,
-        ok_parts=ok_parts, report=report, log=log,
+        s_scan,
+        s_manifest,
+        t_scan,
+        target_dir,
+        ok_parts=ok_parts,
+        report=report,
+        log=log,
     )
 
 
@@ -232,9 +238,7 @@ def _product_conflicts(
 ) -> list[MergeConflict]:
     """Conflicting parts: present on both sides with different shas."""
     t_manifest = (
-        read_manifest(t_scan.directory / "MANIFEST.json")
-        if t_scan.directory is not None
-        else {}
+        read_manifest(t_scan.directory / "MANIFEST.json") if t_scan.directory is not None else {}
     )
     conflicts = []
     for part in ok_parts:
@@ -270,10 +274,7 @@ def _merge_whole_directory(
     )
     if identity != (design.family, design.release, design.label):
         report.identity_mismatches.append(key)
-        log(
-            f"skip {rel}: staged manifest identity {identity} does not "
-            f"match the design"
-        )
+        log(f"skip {rel}: staged manifest identity {identity} does not match the design")
         return
     for part in design.parts:
         recorded = _part_sha(staged_manifest, part.name)
@@ -401,12 +402,8 @@ def merge_database(
 
     # transfer scans serve the recorded signature-cache answers but never
     # write into either database
-    source_report = scan_database(
-        source, cache=SignatureCache(source, writable=False)
-    )
-    target_report = scan_database(
-        target, cache=SignatureCache(target, writable=False)
-    )
+    source_report = scan_database(source, cache=SignatureCache(source, writable=False))
+    target_report = scan_database(target, cache=SignatureCache(target, writable=False))
     report = MergeReport(source=source, target=target)
     report.source_superseded = source_report.all_superseded()
     t_index = {
@@ -488,9 +485,7 @@ def export_database(
     report = scan_database(root, cache=SignatureCache(root, writable=False))
     outdir = root / "export" / name
     if outdir.exists():
-        raise FileExistsError(
-            f"{outdir} already exists; choose another --name or remove it"
-        )
+        raise FileExistsError(f"{outdir} already exists; choose another --name or remove it")
 
     entries = []
     total_bytes = 0
@@ -505,9 +500,7 @@ def export_database(
             sha = recorded.get(path.name)
             if sha is None and checksums == "all":
                 sha = sha256_file(path)
-            files.append(
-                {"path": rel, "size_bytes": path.stat().st_size, "sha256": sha}
-            )
+            files.append({"path": rel, "size_bytes": path.stat().st_size, "sha256": sha})
             total_bytes += path.stat().st_size
             total_files += 1
         section = adapter_for(scan.design.family).family_section(scan.design) or {}
@@ -533,9 +526,7 @@ def export_database(
             "products": len(entries),
             "files": total_files,
             "bytes": total_bytes,
-            "files_without_sha": sum(
-                1 for e in entries for f in e["files"] if f["sha256"] is None
-            ),
+            "files_without_sha": sum(1 for e in entries for f in e["files"] if f["sha256"] is None),
         },
     }
 

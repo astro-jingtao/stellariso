@@ -23,7 +23,9 @@ ISOCHRON_2000 = DATA / "p2000" / "isochron.dat"
 ISOSCHSUM_2000 = DATA / "p2000" / "isochsum.dat"
 TABLE5_1994 = DATA / "p1994" / "table5"
 MIST_FIXTURE = (
-    Path(__file__).parent.parent / "data" / "mist"
+    Path(__file__).parent.parent
+    / "data"
+    / "mist"
     / "MIST_v1.2_feh_m1.00_afe_p0.0_vvcrit0.4_fixture.iso"
 )
 
@@ -58,9 +60,25 @@ class TestParsePadova2000:
 
     def test_native_columns_verbatim(self, p2000):
         assert p2000.native.columns == [
-            "Overshoot", "Z", "age", "log(age)", "Mini", "Mact", "logL",
-            "logTeff", "logg", "Mbol", "UMAG", "BMAG", "VMAG", "RMAG",
-            "IMAG", "JMAG", "HMAG", "KMAG", "FLUM",
+            "Overshoot",
+            "Z",
+            "age",
+            "log(age)",
+            "Mini",
+            "Mact",
+            "logL",
+            "logTeff",
+            "logg",
+            "Mbol",
+            "UMAG",
+            "BMAG",
+            "VMAG",
+            "RMAG",
+            "IMAG",
+            "JMAG",
+            "HMAG",
+            "KMAG",
+            "FLUM",
         ]
         # first data row of the archive, read back at the ReadMe offsets
         row = p2000.native.table[0]

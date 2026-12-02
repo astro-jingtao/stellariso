@@ -92,9 +92,7 @@ def open_mist_text(source: str | os.PathLike | TextIO) -> tuple[TextIO, bool]:
     return open(path, encoding="ascii", errors="replace"), False
 
 
-def _header_fact(
-    stripped: str, facts: dict[str, Any]
-) -> tuple[str, Any] | None:
+def _header_fact(stripped: str, facts: dict[str, Any]) -> tuple[str, Any] | None:
     """The header fact a comment line carries, when it carries one."""
     for regex, key in ((_VERSION_RE, "mist_version"), (_MESA_RE, "mesa_revision")):
         m = regex.search(stripped)
@@ -111,7 +109,7 @@ def _composition_values(lines: list[str], i: int) -> tuple[float, ...]:
     values = lines[i + 1].lstrip("#").split()
     if len(values) != 5:
         raise DataIntegrityError(
-            f"composition values line does not carry 5 values: {lines[i+1]!r}"
+            f"composition values line does not carry 5 values: {lines[i + 1]!r}"
         )
     return tuple(float(v) for v in values)
 
@@ -132,8 +130,7 @@ def _scan_header_and_blocks(
         if not line.startswith("#"):
             if line.strip():
                 raise UnrecognizedFormatError(
-                    f"unexpected data line {i + 1} outside any isochrone block: "
-                    f"{line[:60]!r}"
+                    f"unexpected data line {i + 1} outside any isochrone block: {line[:60]!r}"
                 )
             i += 1
             continue
@@ -187,9 +184,7 @@ def _stack_block_rows(
     lines: list[str], blocks: list[MistBlock], column_names: list[str]
 ) -> tuple[np.ndarray, list[MistBlock]]:
     """Stack every block's data rows into one array, stamping row ranges."""
-    data = np.empty(
-        (sum(b.n_rows for b in blocks), len(column_names)), dtype=np.float64
-    )
+    data = np.empty((sum(b.n_rows for b in blocks), len(column_names)), dtype=np.float64)
     row = 0
     for b in blocks:
         b.row_start = row
@@ -219,9 +214,7 @@ def parse_mist_iso(source: str | os.PathLike | TextIO) -> MistFile:
 
     data, blocks = _stack_block_rows(lines, blocks, column_names)
     table = Table(data, names=list(column_names))
-    block_metadata = tuple(
-        {"n_eeps": b.n_eeps, "n_cols": b.n_cols} for b in blocks
-    )
+    block_metadata = tuple({"n_eeps": b.n_eeps, "n_cols": b.n_cols} for b in blocks)
     native = NativeTable(
         table=table,
         header=tuple(header_lines),
@@ -242,8 +235,7 @@ def _parse_block(lines: list[str], header_idx: int, m: re.Match) -> MistBlock:
     names = names_line.lstrip("#").split()
     if len(names) != n_cols:
         raise DataIntegrityError(
-            f"column-name line carries {len(names)} names, header claims "
-            f"{n_cols} columns"
+            f"column-name line carries {len(names)} names, header claims {n_cols} columns"
         )
     j = header_idx + 3
     n = len(lines)
@@ -273,9 +265,7 @@ def block_column_names(block: MistBlock) -> list[str]:
     return block.header_lines[2].lstrip("#").split()
 
 
-def _validate(
-    facts: dict, blocks: list[MistBlock], column_names: list[str]
-) -> None:
+def _validate(facts: dict, blocks: list[MistBlock], column_names: list[str]) -> None:
     required = ("mist_version", "n_isochrones", "yinit", "zinit", "feh")
     missing = [k for k in required if k not in facts]
     if missing:
@@ -287,11 +277,8 @@ def _validate(
         raise UnrecognizedFormatError("no isochrone blocks found")
     if facts["n_isochrones"] != len(blocks):
         raise DataIntegrityError(
-            f"header declares {facts['n_isochrones']} isochrones, "
-            f"found {len(blocks)} blocks"
+            f"header declares {facts['n_isochrones']} isochrones, found {len(blocks)} blocks"
         )
     for name in ("EEP", "log10_isochrone_age_yr", "initial_mass"):
         if name not in column_names:
-            raise UnrecognizedFormatError(
-                f"required column {name!r} absent from column-name line"
-            )
+            raise UnrecognizedFormatError(f"required column {name!r} absent from column-name line")

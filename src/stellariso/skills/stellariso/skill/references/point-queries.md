@@ -33,8 +33,9 @@ mist = stellariso.construct("mist/1.2", database=db, label="vvcrit0.4_full_isos"
 
 ```python
 value = mist.get("log_surface_gravity", mass=1.0, log_age=9.5, initial_feh=0.0)
-value, record = mist.get_detailed("log_surface_gravity", mass=1.0, log_age=9.5,
-                                  initial_feh=0.0, interp="pchip")
+value, record = mist.get_detailed(
+    "log_surface_gravity", mass=1.0, log_age=9.5, initial_feh=0.0, interp="pchip"
+)
 ```
 
 - `field` — a unified field name (preferred; `sorted(iso.field_specs)`

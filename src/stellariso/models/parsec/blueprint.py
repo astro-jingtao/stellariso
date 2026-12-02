@@ -400,8 +400,7 @@ TRACK_SETS: dict[str, TrackSet] = {
             mh_low=-2.2,
             mh_high=0.5,
             mh_window=(
-                "stated for v1.2S: -2.2 to +0.5 (NOV13's Z range "
-                "0.0001-0.06 does not narrow it)"
+                "stated for v1.2S: -2.2 to +0.5 (NOV13's Z range 0.0001-0.06 does not narrow it)"
             ),
             verify_header="PARSEC release v1.2S + COLIBRI release PR16",
             nintpc_applies=True,
@@ -501,8 +500,7 @@ def payload_diff(actual: dict[str, str], expected: dict[str, str]) -> list[str]:
     diff: list[str] = []
     diff.extend(f"missing field {name}" for name in sorted(set(expected) - set(actual)))
     diff.extend(
-        f"unexpected field {name}"
-        for name in sorted(set(actual) - set(expected) - {"output_gzip"})
+        f"unexpected field {name}" for name in sorted(set(actual) - set(expected) - {"output_gzip"})
     )
     diff.extend(
         f"{name}: archived {actual[name]!r} != designed {expected[name]!r}"
@@ -630,8 +628,7 @@ def cells(track_set: TrackSet | str, *, sparse: bool = False) -> tuple[Cell, ...
     ts = TRACK_SETS[track_set] if isinstance(track_set, str) else track_set
     if sparse and ts.tier != "secondary":
         raise ValueError(
-            f"set {ts.key!r} is {ts.tier!r}; sparse slices exist only for "
-            "secondary sets"
+            f"set {ts.key!r} is {ts.tier!r}; sparse slices exist only for secondary sets"
         )
     mh_values = ts.sparse_mh_values if sparse else ts.mh_values
     return tuple(
@@ -669,8 +666,7 @@ def fetch_cells(track_set: TrackSet | str, *, sparse: bool | None = None) -> tup
         sparse = ts.tier == "secondary"
     if sparse and ts.tier != "secondary":
         raise ValueError(
-            f"set {ts.key!r} is {ts.tier!r}; sparse slices exist only for "
-            "secondary sets"
+            f"set {ts.key!r} is {ts.tier!r}; sparse slices exist only for secondary sets"
         )
     mh_values = ts.sparse_mh_values if sparse else ts.mh_values
     return tuple(

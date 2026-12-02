@@ -123,19 +123,21 @@ class TestMistAdapterClassify:
 
         adapter = MistAdapter()
         design = next(
-            d for d in adapter.designs() if d.label == "vvcrit0.4_full_isos" and d.collection == "1.2"
+            d
+            for d in adapter.designs()
+            if d.label == "vvcrit0.4_full_isos" and d.collection == "1.2"
         )
         directory = self._product(tmp_path)
-        verdict = adapter.classify_part(
-            design, design.parts[0], directory, {"parts": {}}
-        )
+        verdict = adapter.classify_part(design, design.parts[0], directory, {"parts": {}})
         assert verdict.kind == "missing"
 
     def test_sha_mismatch_is_nonconforming(self, tmp_path: Path):
 
         adapter = MistAdapter()
         design = next(
-            d for d in adapter.designs() if d.label == "vvcrit0.4_full_isos" and d.collection == "1.2"
+            d
+            for d in adapter.designs()
+            if d.label == "vvcrit0.4_full_isos" and d.collection == "1.2"
         )
         directory = self._product(tmp_path)
         (directory / design.parts[0].filename).write_bytes(b"tampered")
@@ -152,7 +154,9 @@ class TestMistAdapterClassify:
 
         adapter = MistAdapter()
         design = next(
-            d for d in adapter.designs() if d.label == "vvcrit0.4_full_isos" and d.collection == "1.2"
+            d
+            for d in adapter.designs()
+            if d.label == "vvcrit0.4_full_isos" and d.collection == "1.2"
         )
         directory = self._product(tmp_path)
         archive = directory / design.parts[0].filename
@@ -211,17 +215,13 @@ class TestDryRunDesignedSizes:
     records one archive size per product; Padova per catalog file) —
     never the ``0 bytes`` of a key read at the wrong level."""
 
-    def test_dry_run_reports_each_package_family_s_designed_size(
-        self, tmp_path: Path, capsys
-    ):
+    def test_dry_run_reports_each_package_family_s_designed_size(self, tmp_path: Path, capsys):
         build_database(tmp_path / "db", dry_run=True, models=["mist", "padova"])
         lines = capsys.readouterr().out.splitlines()
         mist = next(ln for ln in lines if ln.startswith("mist:"))
         padova = next(ln for ln in lines if ln.startswith("padova:"))
         mist_bytes = sum(
-            p["size_bytes"]
-            for r in load_catalog("mist")["releases"]
-            for p in r["products"]
+            p["size_bytes"] for r in load_catalog("mist")["releases"] for p in r["products"]
         )
         padova_bytes = sum(
             f["size_bytes"]

@@ -49,8 +49,7 @@ class IsochroneGrid:
         identities = {s.identity for s in self._sets}
         if len(identities) > 1:
             raise ValueError(
-                "cannot mix model products in one grid: "
-                + "; ".join(i.label for i in identities)
+                "cannot mix model products in one grid: " + "; ".join(i.label for i in identities)
             )
         self.identity = self._sets[0].identity
         self._isochrones: tuple[Isochrone, ...] = tuple(
@@ -70,9 +69,7 @@ class IsochroneGrid:
             for iso in s:
                 key = self._key_of(iso)
                 if key in self._sets_by_key:
-                    raise ValueError(
-                        f"duplicate isochrone at grid point {key}"
-                    )
+                    raise ValueError(f"duplicate isochrone at grid point {key}")
                 self._sets_by_key[key] = iso
 
     # -- construction -------------------------------------------------------
@@ -94,14 +91,13 @@ class IsochroneGrid:
         if not root.is_dir():
             raise NotADirectoryError(root)
         paths = sorted(
-            p for p in (root.rglob("*") if recursive else root.glob("*"))
+            p
+            for p in (root.rglob("*") if recursive else root.glob("*"))
             if p.is_file() and not p.name.startswith(".")
         )
         readable = [p for p in paths if backend.recognize(p)]
         if not readable:
-            raise UnrecognizedFormatError(
-                f"no {model} isochrone files found under {root}"
-            )
+            raise UnrecognizedFormatError(f"no {model} isochrone files found under {root}")
         return cls.from_paths(model, readable)
 
     # -- introspection ------------------------------------------------------
@@ -140,20 +136,13 @@ class IsochroneGrid:
     def provenance(self) -> Provenance:
         """The provenance of every contributing set, folded into one."""
         return Provenance(
-            data_sources=tuple(
-                src for s in self._sets for src in s.provenance.data_sources
-            ),
+            data_sources=tuple(src for s in self._sets for src in s.provenance.data_sources),
             assets=tuple(a for s in self._sets for a in s.provenance.assets),
-            source_chains=tuple(
-                c for s in self._sets for c in s.provenance.source_chains
-            ),
+            source_chains=tuple(c for s in self._sets for c in s.provenance.source_chains),
             scientific_references=self._sets[0].provenance.scientific_references,
             software_references=self._sets[0].provenance.software_references,
-            transformations=tuple(
-                t for s in self._sets for t in s.provenance.transformations
-            ),
+            transformations=tuple(t for s in self._sets for t in s.provenance.transformations),
         )
-
 
     def _select_exact(self, requested: dict) -> Isochrone:
         """Exact selection: fill unique axes, demand the rest pinned."""
@@ -177,24 +166,17 @@ class IsochroneGrid:
         key = tuple(filled.get(k) for k in self._selectable)
         iso = self._sets_by_key.get(key)
         if iso is None:
-            raise GridPointNotFoundError(
-                f"no isochrone at {filled}; available axes: {self.axes}"
-            )
+            raise GridPointNotFoundError(f"no isochrone at {filled}; available axes: {self.axes}")
         return iso.with_selection_info(
             {"method": "exact", "requested": dict(requested), "returned": filled}
         )
 
-    def _unique_snapped_candidate(
-        self, snapped: dict, requested: dict
-    ) -> Isochrone:
+    def _unique_snapped_candidate(self, snapped: dict, requested: dict) -> Isochrone:
         """The one isochrone at the snapped coordinates (fail otherwise)."""
         candidates = [
             iso
             for key, iso in self._sets_by_key.items()
-            if all(
-                key[self._selectable.index(name)] == value
-                for name, value in snapped.items()
-            )
+            if all(key[self._selectable.index(name)] == value for name, value in snapped.items())
         ]
         if len(candidates) == 1:
             return candidates[0]
@@ -271,9 +253,7 @@ class IsochroneGrid:
         return iso.with_selection_info(info)
 
 
-def open_grid(
-    path: str | os.PathLike, model: str | None = None
-) -> IsochroneGrid:
+def open_grid(path: str | os.PathLike, model: str | None = None) -> IsochroneGrid:
     """Open a local grid from a file or directory of files.
 
     With ``model`` given (family only, ``"mist"``, or version-qualified,
@@ -304,16 +284,14 @@ def open_grid(
         else [p]
     )
     claiming = [
-        name
-        for name, backend in BACKENDS.items()
-        if any(backend.recognize(q) for q in paths)
+        name for name, backend in BACKENDS.items() if any(backend.recognize(q) for q in paths)
     ]
     if len(claiming) == 0:
         raise UnrecognizedFormatError(f"no backend recognizes {path}")
     if len(claiming) > 1:
-        raise AmbiguousFormatError(
-            f"backends {claiming} all claim {path}; pass model= explicitly"
-        )
-    return IsochroneGrid.from_directory(claiming[0], p) if p.is_dir() else (
-        IsochroneGrid.from_paths(claiming[0], paths)
+        raise AmbiguousFormatError(f"backends {claiming} all claim {path}; pass model= explicitly")
+    return (
+        IsochroneGrid.from_directory(claiming[0], p)
+        if p.is_dir()
+        else (IsochroneGrid.from_paths(claiming[0], paths))
     )

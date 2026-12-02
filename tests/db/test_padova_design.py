@@ -42,11 +42,19 @@ class TestDesigns:
     def test_parts_follow_the_catalog_files(self, adapter):
         p94 = _design(adapter, "1994")
         assert [p.name for p in p94.parts] == [
-            "readme", "table1", "table2", "table3", "table4", "table5", "table6",
+            "readme",
+            "table1",
+            "table2",
+            "table3",
+            "table4",
+            "table5",
+            "table6",
         ]
         p2000 = _design(adapter, "2000")
         assert [p.name for p in p2000.parts] == [
-            "readme", "isochron", "isochsum",
+            "readme",
+            "isochron",
+            "isochsum",
         ]
 
     def test_every_part_carries_url_size_and_verified_sha(self, adapter):
@@ -84,14 +92,10 @@ class TestClassify:
         design = _design(adapter, "1994")
         directory = tmp_path / design.relative_dir
         directory.mkdir(parents=True)
-        verdict = adapter.classify_part(
-            design, _part(design, "table1"), directory, {"parts": {}}
-        )
+        verdict = adapter.classify_part(design, _part(design, "table1"), directory, {"parts": {}})
         assert verdict.kind == "missing"
 
-    def test_verified_part_with_matching_catalog_sha_is_clean(
-        self, adapter, tmp_path
-    ):
+    def test_verified_part_with_matching_catalog_sha_is_clean(self, adapter, tmp_path):
         design = _design(adapter, "1994")
         directory = tmp_path / design.relative_dir
         self._place(directory, "ReadMe", b"readme payload" * 100)
@@ -121,9 +125,7 @@ class TestClassify:
         design = _design(adapter, "1994")
         directory = tmp_path / design.relative_dir
         self._place(directory, "ReadMe", b"payload")
-        verdict = adapter.classify_part(
-            design, _part(design, "readme"), directory, {"parts": {}}
-        )
+        verdict = adapter.classify_part(design, _part(design, "readme"), directory, {"parts": {}})
         assert verdict.kind == "ok"
         assert any("not verified" in w for w in verdict.warnings)
 
@@ -177,15 +179,9 @@ class TestFetch:
         session = _FakeSession(payload)
         # the stand-in payload necessarily differs from the catalog's
         # verified values: the replaced-file tripwires fire (and warn)
-        with pytest.warns(
-            (CatalogChecksumMismatchWarning, CatalogSizeMismatchWarning)
-        ):
-            entry = adapter.fetch_part(
-                design, _part(design, "table1"), directory, session=session
-            )
-        assert session.requested == [
-            "http://vizier.nao.ac.jp/ftp/cats/J/A+AS/106/275/table1.gz"
-        ]
+        with pytest.warns((CatalogChecksumMismatchWarning, CatalogSizeMismatchWarning)):
+            entry = adapter.fetch_part(design, _part(design, "table1"), directory, session=session)
+        assert session.requested == ["http://vizier.nao.ac.jp/ftp/cats/J/A+AS/106/275/table1.gz"]
         assert (directory / "table1.gz").read_bytes() == payload
         assert (directory / "table1").read_bytes() == b"table rows\n" * 10
         assert entry["sha256"] == sha256_bytes(payload)
@@ -198,12 +194,8 @@ class TestFetch:
         directory = tmp_path / design.relative_dir
         directory.mkdir(parents=True)
         session = _FakeSession(gzip.compress(b"replacement content"))
-        with pytest.warns(
-            (CatalogChecksumMismatchWarning, CatalogSizeMismatchWarning)
-        ):
-            entry = adapter.fetch_part(
-                design, _part(design, "table1"), directory, session=session
-            )
+        with pytest.warns((CatalogChecksumMismatchWarning, CatalogSizeMismatchWarning)):
+            entry = adapter.fetch_part(design, _part(design, "table1"), directory, session=session)
         # the fresh sha is recorded as the integrity anchor regardless
         assert entry["sha256"] == sha256_bytes(gzip.compress(b"replacement content"))
         assert entry["catalog_sha256"] != entry["sha256"]
@@ -212,9 +204,7 @@ class TestFetch:
         design = _design(adapter, "2000")
         directory = tmp_path / design.relative_dir
         directory.mkdir(parents=True)
-        with pytest.warns(
-            (CatalogChecksumMismatchWarning, CatalogSizeMismatchWarning)
-        ):
+        with pytest.warns((CatalogChecksumMismatchWarning, CatalogSizeMismatchWarning)):
             entry = adapter.fetch_part(
                 design, _part(design, "readme"), directory, session=_FakeSession(b"ReadMe text")
             )
@@ -251,7 +241,11 @@ class TestManifestAndReport:
 class TestIsDataFile:
     def test_padova_native_names_count_as_data(self, adapter, tmp_path):
         for name in (
-            "table1", "table6", "table5.gz", "isochron.dat", "isochsum.dat",
+            "table1",
+            "table6",
+            "table5.gz",
+            "isochron.dat",
+            "isochsum.dat",
             "isochron.dat.gz",
         ):
             assert adapter.is_data_file(tmp_path / name), name

@@ -38,9 +38,7 @@ def _value_source(entry: dict) -> str:
     if "relation" in entry:
         params = entry.get("relation_parameters", {})
         plist = ", ".join(f"{k}={v}" for k, v in params.items())
-        parts.append(
-            f"relation `{entry['relation']}`" + (f" ({plist})" if plist else "")
-        )
+        parts.append(f"relation `{entry['relation']}`" + (f" ({plist})" if plist else ""))
     if "when" in entry:
         parts.append(f"only when {entry['when']}")
     return "; ".join(parts) if parts else "—"
@@ -216,14 +214,13 @@ def _render_product_section(product_key: str, product: dict, add: Callable[[str]
     for entry in product["parameters"]:
         role = _ROLE_LABELS.get(entry.get("role", ""), entry.get("role", "—"))
         notes = entry.get("description") or entry.get("status") or ""
-        add(
-            f"| `{entry['name']}` | {role} "
-            f"| {_escape(_value_source(entry))} | {_escape(notes)} |"
-        )
+        add(f"| `{entry['name']}` | {role} | {_escape(_value_source(entry))} | {_escape(notes)} |")
     add("")
 
 
-def _render_phase_mapping(product: dict, pm_key: str, pm_title: str, add: Callable[[str], None]) -> None:
+def _render_phase_mapping(
+    product: dict, pm_key: str, pm_title: str, add: Callable[[str], None]
+) -> None:
     """One phase-mapping table (codes, meanings, unified stages)."""
     add(f"#### {pm_title}")
     add("")

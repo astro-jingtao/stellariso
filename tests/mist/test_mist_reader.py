@@ -16,7 +16,10 @@ from stellariso.models.mist.reader import parse_mist_iso
 from stellariso.native import NativeTable
 
 FIXTURE = (
-    Path(__file__).parent.parent / "data" / "mist" / "MIST_v1.2_feh_m1.00_afe_p0.0_vvcrit0.4_fixture.iso"
+    Path(__file__).parent.parent
+    / "data"
+    / "mist"
+    / "MIST_v1.2_feh_m1.00_afe_p0.0_vvcrit0.4_fixture.iso"
 )
 
 # Golden values from the original file (see tests/data/mist/README.md).

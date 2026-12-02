@@ -80,9 +80,7 @@ def _family_order(families: Iterable[str]) -> list[str]:
     return [f for f in ordered if f not in submits] + submits
 
 
-def _designed_bytes(
-    adapter: FamilyAdapter, committed: list[ProductDesign]
-) -> int | None:
+def _designed_bytes(adapter: FamilyAdapter, committed: list[ProductDesign]) -> int | None:
     """The total designed download size of a package family, summed part
     by part through the adapter's own cost interface (:meth:`fetch_cost`).
 
@@ -118,9 +116,7 @@ def _complete_product(
     directory = root / design.relative_dir
     directory.mkdir(parents=True, exist_ok=True)
     manifest = (
-        read_manifest(directory / "MANIFEST.json")
-        if (directory / "MANIFEST.json").exists()
-        else {}
+        read_manifest(directory / "MANIFEST.json") if (directory / "MANIFEST.json").exists() else {}
     )
     parts = dict(manifest.get("parts") or {})
     fetched = False
@@ -269,9 +265,7 @@ def build_database(
     polite).
     """
     root = Path(database)
-    families = _family_order(
-        list(models) if models is not None else list(adapter_families())
-    )
+    families = _family_order(list(models) if models is not None else list(adapter_families()))
 
     if dry_run:
         _dry_run(root, families, log, cache=_scan_cache(root, cache, writable=False))

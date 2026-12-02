@@ -54,9 +54,7 @@ class TestGridSelection:
         assert grid_1994.axis_values("initial_z") == (0.0004, 0.02)
 
     def test_exact_selection(self, grid_2000):
-        iso = grid_2000.get_isochrone(
-            method="exact", log_age=9.0, initial_z=0.019, overshoot=1.0
-        )
+        iso = grid_2000.get_isochrone(method="exact", log_age=9.0, initial_z=0.019, overshoot=1.0)
         assert iso.selection_info["method"] == "exact"
 
     def test_exact_selection_needs_multi_valued_axes_pinned(self, grid_2000):
@@ -64,18 +62,14 @@ class TestGridSelection:
             grid_2000.get_isochrone(method="exact", log_age=9.0)
 
     def test_initial_z_is_a_selection_coordinate(self, grid_2000):
-        iso = grid_2000.get_isochrone(
-            method="exact", log_age=9.0, initial_z=0.019, overshoot=1.0
-        )
+        iso = grid_2000.get_isochrone(method="exact", log_age=9.0, initial_z=0.019, overshoot=1.0)
         assert iso.native.metadata["z_values"] == (0.004, 0.019)
 
     def test_derived_feh_is_not_a_selection_coordinate(self, grid_2000):
         # [Fe/H] is a derived, recorded parameter (log10(Z/Z_ref)); the
         # selection coordinate is the source's own Z
         with pytest.raises(ValueError, match="unknown selection coordinates"):
-            grid_2000.get_isochrone(
-                method="exact", log_age=9.0, initial_feh=0.0, overshoot=1.0
-            )
+            grid_2000.get_isochrone(method="exact", log_age=9.0, initial_feh=0.0, overshoot=1.0)
 
     def test_nearest_z_snaps_and_warns(self, grid_2000):
         with pytest.warns(NearestGridPointWarning):

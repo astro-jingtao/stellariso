@@ -13,7 +13,10 @@ from stellariso.unified import PhaseMapping
 from stellariso.warnings import PhaseMappingWarning
 
 FIXTURE = (
-    Path(__file__).parent.parent / "data" / "mist" / "MIST_v1.2_feh_m1.00_afe_p0.0_vvcrit0.4_fixture.iso"
+    Path(__file__).parent.parent
+    / "data"
+    / "mist"
+    / "MIST_v1.2_feh_m1.00_afe_p0.0_vvcrit0.4_fixture.iso"
 )
 
 
@@ -26,9 +29,7 @@ class TestUnifiedViewMist:
     def test_native_passthrough(self, set_):
         iso = set_[0]
         assert np.array_equal(iso.unified["initial_mass"], iso.native["initial_mass"])
-        assert np.array_equal(
-            iso.unified["log_surface_gravity"], iso.native["log_g"]
-        )
+        assert np.array_equal(iso.unified["log_surface_gravity"], iso.native["log_g"])
 
     def test_transformed_radius(self, set_):
         iso = set_[0]
@@ -36,9 +37,7 @@ class TestUnifiedViewMist:
 
     def test_transformed_teff(self, set_):
         iso = set_[0]
-        assert np.allclose(
-            iso.unified["effective_temperature"], 10.0 ** iso.native["log_Teff"]
-        )
+        assert np.allclose(iso.unified["effective_temperature"], 10.0 ** iso.native["log_Teff"])
 
     def test_convenience_attribute_access(self, set_):
         iso = set_[0]

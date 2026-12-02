@@ -43,9 +43,7 @@ def _synthetic_table(blocks: int) -> bytes:
 
 def _table_for(payload: dict) -> bytes:
     is_log = payload.get("isoc_isagelog") == "1"
-    return _synthetic_table(
-        bp.expected_log_ages() if is_log else bp.expected_linear_ages()
-    )
+    return _synthetic_table(bp.expected_log_ages() if is_log else bp.expected_linear_ages())
 
 
 class StubClient:
@@ -78,13 +76,9 @@ class StubClient:
             content=content,
             sha256=_sha_bytes(content),
             retrieved_at="2026-10-16T00:00:09Z",
-            comment_lines=tuple(
-                ln for ln in text.splitlines() if ln.lstrip().startswith("#")
-            ),
+            comment_lines=tuple(ln for ln in text.splitlines() if ln.lstrip().startswith("#")),
             n_data_rows=sum(
-                1
-                for ln in text.splitlines()
-                if ln.strip() and not ln.lstrip().startswith("#")
+                1 for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")
             ),
         )
 
@@ -103,17 +97,13 @@ def _build(db: Path, cell: bp.Cell, monkeypatch, client: StubClient | None = Non
         "committed",
         lambda self: iter([adapter._design_of_cell(cell)]),
     )
-    monkeypatch.setattr(
-        ParsecAdapter, "fetch_client", lambda self, session=None: client
-    )
+    monkeypatch.setattr(ParsecAdapter, "fetch_client", lambda self, session=None: client)
     build_database(db, models=["parsec"], form_pause=0.0, log=lambda *_: None)
     return client
 
 
 class TestFreshCell:
-    def test_both_grids_fetched_into_one_directory(
-        self, tmp_path: Path, monkeypatch
-    ):
+    def test_both_grids_fetched_into_one_directory(self, tmp_path: Path, monkeypatch):
         cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
         client = _build(tmp_path, cell, monkeypatch=monkeypatch)
         assert len(client.submissions) == 2
@@ -124,9 +114,7 @@ class TestFreshCell:
         assert linear_payload["isoc_isagelog"] == "0"
         assert linear_payload["isoc_dage"] == "1.0e5"
         directory = tmp_path / "parsec" / WEB.key / cell.label
-        assert (directory / "output.dat").read_bytes() == _synthetic_table(
-            bp.expected_log_ages()
-        )
+        assert (directory / "output.dat").read_bytes() == _synthetic_table(bp.expected_log_ages())
         assert (directory / "output_linear.dat").read_bytes() == _synthetic_table(
             bp.expected_linear_ages()
         )
@@ -137,9 +125,9 @@ class TestFreshCell:
         cell = bp.Cell(set=WEB, mh=-1.0, omega=0.0, eta=0.4)
         _build(tmp_path, cell, monkeypatch=monkeypatch)
         raw = json.loads(
-            (
-                tmp_path / "parsec" / WEB.key / cell.label / "MANIFEST.json"
-            ).read_text(encoding="utf-8")
+            (tmp_path / "parsec" / WEB.key / cell.label / "MANIFEST.json").read_text(
+                encoding="utf-8"
+            )
         )
         assert raw["schema"] == "stellariso-manifest/2"
         assert raw["family"] == "parsec"
@@ -148,9 +136,7 @@ class TestFreshCell:
         assert raw["source_class"] == "official_computed"
         assert set(raw["parts"]) == {"log", "linear"}
         assert raw["parts"]["log"]["file"] == "output.dat"
-        assert raw["parts"]["log"]["sha256"] == _sha_bytes(
-            _synthetic_table(bp.expected_log_ages())
-        )
+        assert raw["parts"]["log"]["sha256"] == _sha_bytes(_synthetic_table(bp.expected_log_ages()))
         section = raw["family_section"]
         assert section["set"] == WEB.key
         assert section["axes"] == {
@@ -190,12 +176,8 @@ class TestKeepVerified:
             "committed",
             lambda self: iter([adapter._design_of_cell(cell)]),
         )
-        monkeypatch.setattr(
-            ParsecAdapter, "fetch_client", lambda self, session=None: StubClient()
-        )
-        build_database(
-            tmp_path, models=["parsec"], form_pause=0.0, log=notices.append
-        )
+        monkeypatch.setattr(ParsecAdapter, "fetch_client", lambda self, session=None: StubClient())
+        build_database(tmp_path, models=["parsec"], form_pause=0.0, log=notices.append)
         assert any("NOTICE" in n and "manual review" in n for n in notices)
         assert (directory / "output.dat").read_bytes() == b"tampered"
 
@@ -224,30 +206,24 @@ class TestRun4Compatibility:
         )
         return directory
 
-    def test_conforming_legacy_cell_gets_only_linear(
-        self, tmp_path: Path, monkeypatch
-    ):
+    def test_conforming_legacy_cell_gets_only_linear(self, tmp_path: Path, monkeypatch):
         cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
         self._legacy_dir(tmp_path, cell, bp.expected_payload(cell, "log"))
         client = _build(tmp_path, cell, monkeypatch=monkeypatch)
         assert len(client.submissions) == 1
         assert client.submissions[0]["isoc_isagelog"] == "0"
         raw = json.loads(
-            (
-                tmp_path / "parsec" / WEB.key / cell.label / "MANIFEST.json"
-            ).read_text(encoding="utf-8")
+            (tmp_path / "parsec" / WEB.key / cell.label / "MANIFEST.json").read_text(
+                encoding="utf-8"
+            )
         )
         # the legacy flat sha migrated into the parts map, clean v2 out
         assert raw["schema"] == "stellariso-manifest/2"
         assert "sha256" not in raw
-        assert raw["parts"]["log"]["sha256"] == _sha_bytes(
-            _synthetic_table(bp.expected_log_ages())
-        )
+        assert raw["parts"]["log"]["sha256"] == _sha_bytes(_synthetic_table(bp.expected_log_ages()))
         assert raw["parts"]["log"]["record"] == "output.dat.record.json"
 
-    def test_non_conforming_legacy_cell_left_untouched(
-        self, tmp_path: Path, monkeypatch
-    ):
+    def test_non_conforming_legacy_cell_left_untouched(self, tmp_path: Path, monkeypatch):
         cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
         coarse = dict(bp.expected_payload(cell, "log"), isoc_dlage="0.05")
         directory = self._legacy_dir(tmp_path, cell, coarse)
