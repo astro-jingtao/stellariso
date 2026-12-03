@@ -139,8 +139,6 @@ def feh_1994(z: float, y: float) -> float:
     """
     x = 1.0 - y - z
     return math.log10(z) - math.log10(x / X_REFERENCE_1994) - math.log10(Z_REFERENCE_1994)
-    x = 1.0 - y - z
-    return math.log10(z) - math.log10(x / X_REFERENCE_1994) - math.log10(Z_REFERENCE_1994)
 
 
 # -- padova/2000 phase: isochsum characteristic-point anchors ---------------------
