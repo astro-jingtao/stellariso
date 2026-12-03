@@ -4,6 +4,9 @@ Notable changes, newest first. Format: skill-forge `templates/changelog.md`.
 
 ## 2026-12-03
 
+### Added
+- Versioned cold backups over rsync alone (`tools/database/db_backup.py`, `stellariso.database.backup`): every backup is one version — a complete manifest (path, size, sha256 of every file under the database root, the tools' own state excluded) — whose data lives in a repository as content-addressed objects (`objects/<sha256>`), so a push sends only what the repository lacks and any version restores from the objects its manifest names. The repository needs nothing but rsync. `verify` checks presence and size; `restore` hashes every object before anything lands and renames the finished tree into place; a push refuses a file rewritten since its version was recorded.
+
 ### Fixed
 - The assembled rsync transport of an export plan (`db_transfer.py rsync`, `rsync_command`, `run_rsync`, and the command printed in the plan's README) now passes `-r`: `files.rsync` lists the product directories, and under `--files-from` `-a` recurses into none of them, so the documented command created an empty directory skeleton (the plan file alone arrived) instead of the selection's files. A local-rsync test now carries an export to a receiving directory and verifies it against the plan.
 

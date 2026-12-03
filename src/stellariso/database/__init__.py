@@ -24,6 +24,7 @@ Layout::
             output_linear.dat        #   the linear young-age refinement
             output_linear.dat.record.json
         export/<name>/               # export plans (travel with the database)
+        backup/versions/vNNNNNNN/    # backup manifests (format stellariso-backup/1)
 
 Module layout (import from the concrete module, never the package root)::
 
@@ -35,6 +36,7 @@ Module layout (import from the concrete module, never the package root)::
     scan.py        the two-state scanner and the db_status reports
     build.py       build_database — the universal acquisition loop
     transfer.py    merge_database, export plans, verify, rsync assembly
+    backup.py      versioned cold backups: create / push / verify / restore
     inventory.py   regeneration of the database-root derived artifacts
 
 Self-containment: each MANIFEST records what the data is, where it came

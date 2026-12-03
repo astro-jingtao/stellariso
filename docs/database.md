@@ -2,7 +2,7 @@
 
 A stellariso database is one directory the user chooses and passes explicitly (`database=...`): no environment variable, no implicit location, no cache semantics. Built once by `build_database`, queried fully offline by `open_database`. Every product directory is self-contained (data files + acquisition records + a v2 MANIFEST, relative paths only), so the whole database — or any subset of its product directories — copies to another machine and opens there.
 
-This page expands the whole management machinery: the concepts, the two-state model, the MANIFEST schema, and every operation (build, status, refresh, merge, export, verify, upgrade). The PARSEC family's own design data is expanded in [parsec/blueprint.md](parsec/blueprint.md); the package families' release catalogs (MIST, Padova) live at `models/<family>/catalog.json`.
+This page expands the whole management machinery: the concepts, the two-state model, the MANIFEST schema, and every operation (build, status, refresh, merge, export, verify, upgrade, backup). The PARSEC family's own design data is expanded in [parsec/blueprint.md](parsec/blueprint.md); the package families' release catalogs (MIST, Padova) live at `models/<family>/catalog.json`.
 
 ```mermaid
 flowchart TB
@@ -16,6 +16,7 @@ flowchart TB
         S["scan.py — two-state scanner,<br/>db_status reports"]
         B["build.py — the acquisition loop"]
         T["transfer.py — merge / export / verify / rsync"]
+        K["backup.py — versioned cold backups<br/>over rsync alone"]
         M["manifest.py — v2 read/write,<br/>legacy bridge, upgrade"]
         I["inventory.py — root artifacts,<br/>refresh_database"]
     end
@@ -31,6 +32,8 @@ flowchart TB
     S --> M
     S --> R1["db_status.md / db_status.json"]
     T --> R2["export/&lt;name&gt;/ transfer.json<br/>files.rsync / files.txt / README.md"]
+    K --> R3["backup repository (rsync destination):<br/>objects/&lt;sha256&gt; · versions/vNNNNNNN/manifest.json"]
+    K --> R4["&lt;db&gt;/backup/versions/vNNNNNNN/<br/>manifest.json (the local copy)"]
     B --> I
     T --> I
 ```
@@ -230,6 +233,42 @@ python tools/database/db_transfer.py verify <db> --plan <db>/export/<name>/trans
 
 Recomputes every recorded checksum and size against the receiving database and reports missing files, size mismatches, and sha mismatches. Files without a recorded sha (extracted content exported without `--checksums all`) are checked for presence and size.
 
+### Backup
+
+```python
+from stellariso.database.backup import create_backup, push_backup, restore_backup, verify_backup
+
+version = create_backup(db)  # <db>/backup/versions/vNNNNNNN/manifest.json
+push_backup(db, "user@host:/path/backups/stellariso/")
+verify_backup(db, "user@host:/path/backups/stellariso/")
+restore_backup("user@host:/path/backups/stellariso/", "path/to/restored-db", version=3)
+```
+
+```bash
+python tools/database/db_backup.py backup <db> --destination user@host:/path/backups/stellariso/
+python tools/database/db_backup.py list <db> --destination user@host:/path/backups/stellariso/
+python tools/database/db_backup.py verify <db> --destination user@host:/path/backups/stellariso/
+python tools/database/db_backup.py restore --destination user@host:/path/backups/stellariso/ --target <empty-dir> [--version N]
+```
+
+A cold backup is versioned and incremental, over rsync alone. The export above moves a *selection* to make a database; a backup keeps *every version of the whole database root* against loss. The repository is any rsync destination whose directory exists (a local path, `user@host:/path/`, an rsync module) and needs nothing on its side but rsync; the sending side keeps nothing but the manifests. Two append-only parts:
+
+| part | content |
+|---|---|
+| `objects/<sha256[:2]>/<sha256>` | the data, content-addressed: a file's bytes are stored once, shared by every version and with every file of the same bytes |
+| `versions/vNNNNNNN/manifest.json` | one complete listing per backup — path, size and sha256 of every backed-up file, the source (path, host, stellariso version), the parent version and the change counts against it |
+
+Any version restores from the objects its manifest references, whatever later versions added or removed; a file that never changes is never sent twice. A version holds every file under the database root — the products with their MANIFESTs, archives and extracted content, the root artifacts, and any file of the user's beside them (a build script, logs) — except the tools' own state, which every manifest names under `excluded`: `backup/`, `export/`, `.staging/`, `.restore-cache/`, and `signature_cache.json` (a cache the next scan regenerates). A symbolic link to a file is followed and comes back as a regular file; any other link is skipped and listed under `skipped`.
+
+- **backup** records a version (every file is read and hashed once) and pushes it; **create** records only (`--dry-run` reports the version and writes nothing). The version number is one past the newest manifest held locally and in the repository; a manifest is never rewritten.
+- **push** sends the objects the repository lacks and every kept manifest. A dry run of the object rsync names what is missing, and exactly those objects are hashed against their names before anything is written: the staged objects are hard links to the database's files as they are *now*, and a file rewritten since its version was recorded would otherwise be stored under the hash of its former content — an object no restore could accept — so the push stops instead. The send itself runs with `--size-only`: an object present is skipped, a truncated one repaired (an object's name is its content's hash); the first push sends everything, a later one only the change.
+- **verify** is the dry run alone: every object of a version present at the right size, and the manifest in the repository. It says the repository is complete, not that a disk has not flipped a bit of the same size; a restore checks content.
+- **restore** fetches the manifest, pulls the objects it references through `--files-from`, hashes each against its name, and only then puts the tree in place — moving the objects out of the pull cache (one copy of the bytes), or copying them with `--keep-cache` (the cache stays under `<target>/.restore-cache/` for a further restore). The tree is built in a staging directory beside the target and renamed into place at the end, so the target appears complete or not at all; a non-empty target is refused. Nothing of the database or of stellariso's state is needed on the restoring side.
+
+A backup reads the whole database once (the hashing) and sends what changed; locally it costs one manifest per version. A restore reads the whole version once (pulled and hashed) and writes it once.
+
+One repository per database is the intended use. Two databases may share one — a version recorded with `--destination` continues the repository's numbering, and a push refuses a number the repository already holds with another manifest — but `restore` without `--version` then takes the newest version of either.
+
 ## Adding a family
 
 A family implements one `FamilyAdapter` (`stellariso.database.design`) and thereby gains the whole stack — scanning, building, dry-run planning, status reports, merge, export, verify, inventory:
@@ -256,3 +295,9 @@ A family implements one `FamilyAdapter` (`stellariso.database.design`) and there
 | `python tools/database/db_transfer.py verify <db> --plan P` | check a database against a plan |
 | `python tools/database/db_transfer.py refresh <db>` | regenerate the derived root artifacts |
 | `python tools/database/db_transfer.py migrate-manifests <db> [--apply]` | rewrite every MANIFEST to clean v2 |
+| `python tools/database/db_backup.py backup <db> [--destination D] [--dry-run]` | record a version (every file hashed) and push it to the repository |
+| `python tools/database/db_backup.py create <db> [--dry-run]` | record a version only |
+| `python tools/database/db_backup.py push <db> --destination D [--version N]` | send a version's objects the repository lacks, and every manifest |
+| `python tools/database/db_backup.py list [<db>] [--destination D]` | the versions kept locally and in the repository |
+| `python tools/database/db_backup.py verify <db> --destination D [--version N]` | check a version against the repository (presence and size) |
+| `python tools/database/db_backup.py restore --destination D --target <dir> [--version N] [--keep-cache]` | rebuild a version from the repository into an empty directory |

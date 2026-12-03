@@ -1,0 +1,391 @@
+"""Backup tests: real rsync between two local directories (no network).
+
+The repository is a temporary directory standing in for the remote one;
+every code path that a remote repository exercises — the object push, the
+manifest push, the dry-run verification, the ``--files-from`` pull — runs
+through the same rsync commands.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+
+import pytest
+from tools.database.db_backup import main
+
+from stellariso.database.backup import (
+    _object_path,
+    _stage_objects,
+    create_backup,
+    list_backups,
+    local_versions,
+    push_backup,
+    read_local_manifest,
+    remote_manifests,
+    remote_versions,
+    restore_backup,
+    verify_backup,
+)
+from stellariso.exceptions import DataIntegrityError
+from stellariso.integrity import sha256_file
+
+pytestmark = pytest.mark.skipif(shutil.which("rsync") is None, reason="rsync is not on PATH")
+
+
+def _write(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
+@pytest.fixture
+def database(tmp_path: Path) -> Path:
+    """A small database-shaped tree with every kind of excluded entry."""
+    root = tmp_path / "db"
+    _write(root / "database.json", b'{"products": []}\n')
+    _write(root / "README.md", b"# a database\n")
+    _write(root / "signature_cache.json", b"{}\n")  # a cache: excluded
+    _write(root / ".staging" / "leftover", b"x")  # merge staging: excluded
+    tables = root / "padova" / "1994" / "vizier_tables"
+    _write(tables / "MANIFEST.json", b'{"family": "padova"}\n')
+    _write(tables / "table1.gz", b"\x1f\x8b" + bytes(range(256)) * 40)
+    _write(tables / "table1", bytes(range(256)) * 90)  # extracted twin
+    _write(
+        tables / "duplicate.bin", b"\x1f\x8b" + bytes(range(256)) * 40
+    )  # same bytes as table1.gz
+    _write(root / "export" / "selection" / "transfer.json", b"{}\n")  # transfer plan: excluded
+    return root
+
+
+@pytest.fixture
+def repository(tmp_path: Path) -> str:
+    """An existing, empty repository directory (what a remote would have)."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    return str(repo) + "/"
+
+
+def _tree(root: Path) -> dict[str, str]:
+    """path -> sha256 of every file under root."""
+    return {
+        p.relative_to(root).as_posix(): sha256_file(p)
+        for p in sorted(root.rglob("*"))
+        if p.is_file()
+    }
+
+
+def _backed_up(database: Path) -> dict[str, str]:
+    """The tree a backup of this database must reproduce (tool state aside)."""
+    return {
+        path: sha
+        for path, sha in _tree(database).items()
+        if path.split("/")[0] not in {"backup", "export", ".staging"}
+        and not path.endswith("signature_cache.json")
+    }
+
+
+class TestCreate:
+    def test_every_file_hashed_and_tool_state_excluded(self, database):
+        version = create_backup(database, log=lambda _: None)
+        assert version.number == 1
+        manifest = version.manifest
+        paths = [f["path"] for f in manifest["files"]]
+        assert paths == [
+            "README.md",
+            "database.json",
+            "padova/1994/vizier_tables/MANIFEST.json",
+            "padova/1994/vizier_tables/duplicate.bin",
+            "padova/1994/vizier_tables/table1",
+            "padova/1994/vizier_tables/table1.gz",
+        ]
+        for entry in manifest["files"]:
+            assert entry["sha256"] == sha256_file(database / entry["path"])
+            assert entry["size_bytes"] == (database / entry["path"]).stat().st_size
+        assert manifest["totals"] == {
+            "files": 6,
+            "bytes": sum(f["size_bytes"] for f in manifest["files"]),
+            "objects": 5,  # duplicate.bin shares table1.gz's bytes
+        }
+        assert set(manifest["excluded"]) == {
+            "backup/",
+            "export/",
+            ".staging/",
+            ".restore-cache/",
+            "signature_cache.json",
+        }
+        assert manifest["parent"] is None
+        assert manifest["changes"] is None
+        assert local_versions(database) == [1]
+        assert read_local_manifest(database, 1)["version"] == 1
+
+    def test_dry_run_writes_nothing(self, database):
+        version = create_backup(database, dry_run=True, log=lambda _: None)
+        assert version.number == 1
+        assert version.manifest_path is None
+        assert not (database / "backup").exists()
+
+    def test_second_version_counts_changes_against_the_first(self, database):
+        create_backup(database, log=lambda _: None)
+        _write(database / "README.md", b"# changed\n")
+        _write(database / "new.txt", b"new")
+        (database / "database.json").unlink()
+        version = create_backup(database, log=lambda _: None)
+        assert version.number == 2
+        assert version.manifest["parent"] == 1
+        changes = version.manifest["changes"]
+        assert (
+            changes["added"],
+            changes["removed"],
+            changes["modified"],
+            changes["unchanged"],
+        ) == (
+            1,
+            1,
+            1,
+            4,
+        )
+        assert changes["paths_added"] == ["new.txt"]
+        assert changes["paths_removed"] == ["database.json"]
+        assert changes["paths_modified"] == ["README.md"]
+        assert changes["bytes_changed"] == 3 + 10
+
+    def test_a_version_is_never_rewritten(self, database, monkeypatch):
+        create_backup(database, log=lambda _: None)
+        before = (database / "backup" / "versions" / "v0000001" / "manifest.json").read_bytes()
+        create_backup(database, log=lambda _: None)
+        assert local_versions(database) == [1, 2]
+        assert (
+            database / "backup" / "versions" / "v0000001" / "manifest.json"
+        ).read_bytes() == before
+        # a concurrent run that computed the same number is refused, not merged
+        monkeypatch.setattr("stellariso.database.backup.latest_version", lambda _root: None)
+        with pytest.raises(FileExistsError, match="never rewritten"):
+            create_backup(database, log=lambda _: None)
+
+
+class TestObjects:
+    def test_staging_hard_links_the_database_files(self, database, tmp_path):
+        version = create_backup(database, log=lambda _: None)
+        staging = tmp_path / "staging"
+        _stage_objects(database, version.manifest, staging, log=lambda _: None)
+        by_sha: dict[str, dict] = {}
+        for entry in version.manifest["files"]:
+            by_sha.setdefault(entry["sha256"], entry)  # the first path is the one linked
+        for sha, entry in by_sha.items():
+            staged = staging / _object_path(sha)
+            assert staged.stat().st_ino == (database / entry["path"]).stat().st_ino
+            assert staged.stat().st_nlink == 2
+            assert sha256_file(staged) == sha
+        assert len([p for p in (staging / "objects").rglob("*") if p.is_file()]) == 5
+
+
+class TestPushAndVerify:
+    def test_push_stores_each_object_once_and_every_manifest(self, database, repository):
+        create_backup(database, log=lambda _: None)
+        _write(database / "new.txt", b"new")
+        second = create_backup(database, log=lambda _: None)
+        assert push_backup(database, repository, version=second.number, log=lambda _: None) == 2
+        repo = Path(repository)
+        objects = [p for p in (repo / "objects").rglob("*") if p.is_file()]
+        assert len(objects) == 6  # 5 of version 1 + new.txt
+        for obj in objects:
+            assert obj.name == sha256_file(obj)
+        assert sorted(p.name for p in (repo / "versions").iterdir()) == ["v0000001", "v0000002"]
+        assert not (database / "backup" / ".staging").exists()
+
+    def test_verify_reports_missing_and_truncated_objects(self, database, repository):
+        version = create_backup(database, log=lambda _: None)
+        push_backup(database, repository, log=lambda _: None)
+        report = verify_backup(database, repository, log=lambda _: None)
+        assert report.ok
+        assert report.objects == 5
+        first, second = (f["sha256"] for f in version.manifest["files"][:2])
+        Path(repository, _object_path(first)).unlink()
+        short = Path(repository, _object_path(second))
+        short.write_bytes(short.read_bytes()[:-1])
+        report = verify_backup(database, repository, log=lambda _: None)
+        assert not report.ok
+        assert report.missing == [f"{first[:2]}/{first}"]
+        assert report.size_mismatches == [f"{second[:2]}/{second}"]
+
+    def test_push_refuses_a_version_whose_file_changed_since(self, database, repository):
+        create_backup(database, log=lambda *_: None)
+        path = database / "README.md"
+        path.write_bytes(b"X" * path.stat().st_size)  # the same size, other bytes
+        with pytest.raises(DataIntegrityError, match=r"README\.md"):
+            push_backup(database, repository, log=lambda *_: None)
+        assert not (Path(repository) / "objects").exists()
+        assert remote_versions(repository, log=lambda *_: None) == []
+        assert not (database / "backup" / ".staging").exists()
+
+    def test_push_repairs_a_truncated_object(self, database, repository):
+        version = create_backup(database, log=lambda _: None)
+        push_backup(database, repository, log=lambda _: None)
+        obj = Path(repository) / _object_path(version.manifest["files"][2]["sha256"])
+        full = obj.read_bytes()
+        obj.write_bytes(full[:-5])
+        push_backup(database, repository, log=lambda _: None)
+        assert obj.read_bytes() == full
+        assert verify_backup(database, repository, log=lambda _: None).ok
+
+    def test_remote_versions_and_listing(self, database, repository):
+        create_backup(database, log=lambda _: None)
+        create_backup(database, destination=repository, log=lambda _: None)
+        assert remote_versions(repository, log=lambda _: None) == []
+        push_backup(database, repository, log=lambda _: None)
+        assert remote_versions(repository, log=lambda _: None) == [1, 2]
+        text = list_backups(database, repository, log=lambda _: None)
+        assert "2 version(s) kept locally" in text
+        assert "version 1" in text
+        assert "version 2" in text
+
+    def test_an_unreachable_repository_is_an_error(self, tmp_path):
+        with pytest.raises(NotADirectoryError, match="not reachable"):
+            remote_versions(f"{tmp_path / 'missing'}/", log=lambda _: None)
+
+    def test_a_failed_listing_is_not_read_as_no_versions(self, repository, monkeypatch):
+        real_run = subprocess.run
+
+        def run(command, **kwargs):
+            if any("versions/" in part for part in command):
+                return subprocess.CompletedProcess(command, 255, "", "ssh: connection closed")
+            return real_run(command, **kwargs)
+
+        monkeypatch.setattr("stellariso.database.backup.subprocess.run", run)
+        with pytest.raises(RuntimeError, match="exit 255"):
+            remote_versions(repository, log=lambda *_: None)
+
+    def test_push_never_rewrites_another_databases_manifest(self, database, repository, tmp_path):
+        create_backup(database, destination=repository, log=lambda *_: None)
+        push_backup(database, repository, log=lambda *_: None)
+        # a second database recorded its version 1 without consulting the repository
+        other = tmp_path / "other"
+        shutil.copytree(database, other, ignore=shutil.ignore_patterns("backup"))
+        create_backup(other, log=lambda *_: None)
+        with pytest.raises(FileExistsError, match="another database's"):
+            push_backup(other, repository, log=lambda *_: None)
+        assert remote_manifests(repository, [1], log=lambda *_: None)[1] == read_local_manifest(
+            database, 1
+        )
+        # recorded with the repository in view, its number continues the sequence
+        assert create_backup(other, destination=repository, log=lambda *_: None).number == 2
+        push_backup(other, repository, log=lambda *_: None)
+        assert remote_versions(repository, log=lambda *_: None) == [1, 2]
+
+
+class TestRestore:
+    def test_rebuilds_the_tree_without_any_local_state(self, database, repository, tmp_path):
+        create_backup(database, log=lambda _: None)
+        _write(database / "padova" / "1994" / "vizier_tables" / "table2.gz", b"second table")
+        second = create_backup(database, log=lambda _: None)
+        push_backup(database, repository, log=lambda _: None)
+        expected = _backed_up(database)
+        shutil.rmtree(database / "backup")  # the sender keeps nothing
+        target = tmp_path / "restored"
+        report = restore_backup(repository, target, version=second.number, log=lambda _: None)
+        assert report.files == 7
+        assert report.moved == 6
+        assert report.copied == 1
+        assert _tree(target) == expected
+        assert not (target / ".restore-cache").exists()
+
+    def test_restores_the_newest_version_by_default_and_refuses_a_non_empty_target(
+        self, database, repository, tmp_path
+    ):
+        create_backup(database, log=lambda _: None)
+        push_backup(database, repository, log=lambda _: None)
+        target = tmp_path / "restored"
+        restore_backup(repository, target, log=lambda _: None)
+        with pytest.raises(FileExistsError, match="never overwrites"):
+            restore_backup(repository, target, log=lambda _: None)
+
+    def test_keeps_the_cache_when_asked(self, database, repository, tmp_path):
+        create_backup(database, log=lambda _: None)
+        push_backup(database, repository, log=lambda _: None)
+        target = tmp_path / "restored"
+        report = restore_backup(repository, target, keep_cache=True, log=lambda _: None)
+        assert report.moved == 0
+        assert report.copied == 6
+        cache = target / ".restore-cache"
+        assert len([p for p in (cache / "objects").rglob("*") if p.is_file()]) == 5
+        # the cache is tool state of the restored database, never its data
+        version = create_backup(target, log=lambda *_: None)
+        assert ".restore-cache/" in version.manifest["excluded"]
+        assert all(not f["path"].startswith(".restore-cache") for f in version.manifest["files"])
+
+    def test_a_corrupt_object_stops_the_restore_before_anything_lands(
+        self, database, repository, tmp_path, capsys
+    ):
+        version = create_backup(database, log=lambda _: None)
+        push_backup(database, repository, log=lambda _: None)
+        sha = version.manifest["files"][0]["sha256"]
+        obj = Path(repository) / _object_path(sha)
+        obj.write_bytes(bytes(1) * obj.stat().st_size)  # same size, different bytes
+        target = tmp_path / "restored"
+        with pytest.raises(DataIntegrityError, match="fail their sha256"):
+            restore_backup(repository, target, log=lambda _: None)
+        assert not target.exists()
+        assert not (tmp_path / ".restored.restoring").exists()
+        assert main(["restore", "--destination", repository, "--target", str(target)]) == 2
+        assert "error:" in capsys.readouterr().err
+        empty = tmp_path / "empty-repo"
+        empty.mkdir()
+        with pytest.raises(FileNotFoundError, match="holds no version"):
+            restore_backup(f"{empty}/", tmp_path / "elsewhere", log=lambda _: None)
+
+    def test_sweeps_the_staging_of_an_interrupted_restore(self, database, repository, tmp_path):
+        create_backup(database, log=lambda *_: None)
+        push_backup(database, repository, log=lambda *_: None)
+        target = tmp_path / "restored"
+        (tmp_path / ".restored.restoring" / "padova").mkdir(parents=True)  # a leftover
+        restore_backup(repository, target, log=lambda *_: None)
+        assert _tree(target) == _backed_up(database)
+
+    def test_a_manifest_naming_a_path_outside_the_tree_is_refused(
+        self, database, repository, tmp_path
+    ):
+        create_backup(database, log=lambda *_: None)
+        push_backup(database, repository, log=lambda *_: None)
+        manifest_path = Path(repository) / "versions" / "v0000001" / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["files"][0]["path"] = "../escape.md"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        target = tmp_path / "restored"
+        with pytest.raises(DataIntegrityError, match="malformed manifest entry"):
+            restore_backup(repository, target, log=lambda *_: None)
+        assert not (tmp_path / "escape.md").exists()
+        assert not target.exists()  # built beside, never landed
+        assert not (tmp_path / ".restored.restoring").exists()
+
+
+class TestTool:
+    def test_the_whole_flow_over_the_remote_protocol(self, database, tmp_path, monkeypatch):
+        # rsync speaks its remote protocol to a shell that runs the command
+        # here: the destination form and the wire path of a remote repository
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        shell = tmp_path / "fakersh"
+        shell.write_text('#!/bin/sh\nshift\nexec "$@"\n', encoding="utf-8")
+        shell.chmod(0o755)
+        monkeypatch.setenv("RSYNC_RSH", str(shell))
+        destination = f"othermachine:{repo}/"
+        assert main(["backup", str(database), "--destination", destination]) == 0
+        assert main(["verify", str(database), "--destination", destination]) == 0
+        target = tmp_path / "restored"
+        assert main(["restore", "--destination", destination, "--target", str(target)]) == 0
+        assert _tree(target) == _backed_up(database)
+        listing = main(["list", "--destination", destination])
+        assert listing == 0
+
+    def test_backup_verify_restore_through_the_cli(self, database, repository, tmp_path, capsys):
+        assert main(["backup", str(database), "--destination", repository]) == 0
+        assert main(["verify", str(database), "--destination", repository]) == 0
+        target = tmp_path / "restored"
+        assert main(["restore", "--destination", repository, "--target", str(target)]) == 0
+        assert _tree(target) == _backed_up(database)
+        out = capsys.readouterr().out
+        assert "restored version 1" in out
+        assert main(["list", str(database), "--destination", repository]) == 0
+        assert "1 version(s)" in capsys.readouterr().out

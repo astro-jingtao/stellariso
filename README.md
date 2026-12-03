@@ -183,9 +183,13 @@ first-class operation — `tools/database/db_transfer.py` writes an export plan
 the rsync transport, verifies the receiving copy, and merges one local
 database into another through a pure-copy channel; historical
 MANIFEST shapes stay readable, and one command upgrades a whole
-database to the current schema. The full machinery — concepts, the
-two-state model, invariants, operations — is expanded in
-[docs/database.md](docs/database.md):
+database to the current schema. The same root takes versioned cold
+backups (`tools/database/db_backup.py`): content-addressed objects and
+one complete manifest per version, pushed over rsync alone to a
+repository that needs nothing but rsync — any version restores from it,
+into an empty directory, after every object is hashed. The full
+machinery — concepts, the two-state model, invariants, operations — is
+expanded in [docs/database.md](docs/database.md):
 
 ```bash
 python tools/database/db_status.py <db>                        # two-state status, all families
@@ -195,6 +199,9 @@ python tools/database/db_transfer.py merge <source-db> <target-db>
 python tools/database/db_transfer.py verify <db> --plan <db>/export/pick/transfer.json
 python tools/database/db_transfer.py refresh <db>
 python tools/database/db_transfer.py migrate-manifests <db> --apply
+python tools/database/db_backup.py backup <db> --destination user@host:/path/backups/stellariso/
+python tools/database/db_backup.py verify <db> --destination user@host:/path/backups/stellariso/
+python tools/database/db_backup.py restore --destination user@host:/path/backups/stellariso/ --target <empty-dir>
 ```
 
 ```python
@@ -255,7 +262,7 @@ registry, verification dates, and known caveats.
 - [Database management](docs/database.md) — the local database's whole
   machinery: designs and family adapters, the two-state model, the v2
   MANIFEST and its upgrade, build/status/refresh, merge, export,
-  verify, and the rsync transport.
+  verify, the rsync transport, and versioned cold backup.
 - [Data sources](docs/data-sources.md) — verified upstream sources and
   their caveats.
 - [Surveyed sources not included](docs/surveyed-sources.md) — model

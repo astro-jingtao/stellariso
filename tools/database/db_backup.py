@@ -1,0 +1,160 @@
+"""Versioned cold backups of a stellariso database over rsync alone.
+
+A backup repository (any rsync destination: a local path, user@host:/path/,
+an rsync module; the directory must exist) holds content-addressed objects
+(``objects/<sha256[:2]>/<sha256>``, append-only, each file's bytes stored
+once) and one complete manifest per backup (``versions/vNNNNNNN/manifest.json``:
+path, size and sha256 of every file). Any version restores from the objects
+it references; the remote side needs nothing but rsync. The sending side keeps
+only the manifests under ``<db>/backup/``.
+
+Subcommands:
+
+- ``backup <db> [--destination user@host:/path/repo/] [--dry-run]`` — record
+  a version (every file hashed) and, with ``--destination``, push it.
+- ``create <db> [--destination ...] [--dry-run]`` — record a version only
+  (``--destination`` is consulted for the version number only).
+- ``push <db> --destination ... [--version N]`` — send a version's objects
+  (only those not already there) and every kept manifest.
+- ``list [<db>] [--destination ...]`` — the versions kept locally and in the
+  repository.
+- ``verify <db> --destination ... [--version N]`` — check the repository
+  holds every object of a version (presence and size; a restore checks content).
+- ``restore --destination ... --target <dir> [--version N] [--keep-cache]``
+  — rebuild a version's tree from the repository into an empty directory,
+  hashing every object against its name first.
+"""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+import subprocess
+import sys
+
+from stellariso.database.backup import (
+    create_backup,
+    list_backups,
+    push_backup,
+    restore_backup,
+    verify_backup,
+)
+from stellariso.exceptions import DataIntegrityError
+
+
+def _cmd_backup(args: argparse.Namespace) -> int:
+    version = create_backup(args.database, destination=args.destination, dry_run=args.dry_run)
+    print(("planned " if args.dry_run else "") + version.summary())
+    if args.destination is not None and not args.dry_run:
+        push_backup(args.database, args.destination, version=version.number)
+    return 0
+
+
+def _cmd_push(args: argparse.Namespace) -> int:
+    push_backup(args.database, args.destination, version=args.version)
+    return 0
+
+
+def _cmd_list(args: argparse.Namespace) -> int:
+    if args.database is None and args.destination is None:
+        print("error: give a database and/or --destination", file=sys.stderr)
+        return 2
+    print(list_backups(args.database, args.destination))
+    return 0
+
+
+def _cmd_verify(args: argparse.Namespace) -> int:
+    report = verify_backup(args.database, args.destination, version=args.version)
+    for name in report.missing:
+        print(f"  missing: {name}")
+    for name in report.size_mismatches:
+        print(f"  size mismatch: {name}")
+    return 0 if report.ok else 1
+
+
+def _cmd_restore(args: argparse.Namespace) -> int:
+    restore_backup(args.destination, args.target, version=args.version, keep_cache=args.keep_cache)
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    """CLI entry point: dispatch the subcommands to their handlers."""
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    def database_arg(p: argparse.ArgumentParser) -> None:
+        p.add_argument("database", type=Path, help="database root")
+
+    def destination_arg(p: argparse.ArgumentParser, required: bool) -> None:
+        p.add_argument(
+            "--destination",
+            required=required,
+            default=None,
+            help="rsync destination of the repository, e.g. user@host:/path/backups/stellariso/",
+        )
+
+    def version_arg(p: argparse.ArgumentParser) -> None:
+        p.add_argument("--version", type=int, default=None, help="default: the newest")
+
+    backup = sub.add_parser("backup", help="record a version and push it")
+    database_arg(backup)
+    destination_arg(backup, required=False)
+    backup.add_argument(
+        "--dry-run", action="store_true", help="report the version, write and send nothing"
+    )
+    backup.set_defaults(func=_cmd_backup)
+
+    create = sub.add_parser("create", help="record a version under <db>/backup/")
+    database_arg(create)
+    destination_arg(create, required=False)
+    create.add_argument("--dry-run", action="store_true")
+    create.set_defaults(func=_cmd_backup)
+
+    push = sub.add_parser("push", help="send a version's objects and the manifests")
+    database_arg(push)
+    destination_arg(push, required=True)
+    version_arg(push)
+    push.set_defaults(func=_cmd_push)
+
+    listing = sub.add_parser("list", help="list the versions kept locally and remotely")
+    listing.add_argument("database", type=Path, nargs="?", default=None)
+    destination_arg(listing, required=False)
+    listing.set_defaults(func=_cmd_list)
+
+    verify = sub.add_parser("verify", help="check a version against the repository")
+    database_arg(verify)
+    destination_arg(verify, required=True)
+    version_arg(verify)
+    verify.set_defaults(func=_cmd_verify)
+
+    restore = sub.add_parser("restore", help="rebuild a version from the repository")
+    destination_arg(restore, required=True)
+    restore.add_argument("--target", type=Path, required=True, help="an empty or absent directory")
+    version_arg(restore)
+    restore.add_argument(
+        "--keep-cache",
+        action="store_true",
+        help="copy the objects instead of moving them out of the pull cache",
+    )
+    restore.set_defaults(func=_cmd_restore)
+
+    args = parser.parse_args(argv)
+    try:
+        return args.func(args)
+    except subprocess.CalledProcessError as exc:
+        print(f"error: rsync exited with status {exc.returncode}", file=sys.stderr)
+        return 2
+    except (
+        NotADirectoryError,
+        FileExistsError,
+        FileNotFoundError,
+        DataIntegrityError,
+    ) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

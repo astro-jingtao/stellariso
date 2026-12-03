@@ -81,9 +81,56 @@ pure-copy channel (checksums compared; conflicts reported, never
 overwritten silently). `refresh_database` regenerates the root
 inventory, README, and status report from the products present.
 
+## Backup
+
+A cold backup keeps every version of the whole database root; a
+transfer moves a selection to make a database. Versioned, incremental,
+over rsync alone — the repository (any rsync destination whose
+directory exists: a local path, `user@host:/path/`, an rsync module)
+needs nothing but rsync, and the database keeps only the version
+manifests under `<db>/backup/`.
+
+```bash
+python tools/database/db_backup.py backup <db> --destination user@host:/path/backups/stellariso/
+python tools/database/db_backup.py list <db> --destination ...
+python tools/database/db_backup.py verify <db> --destination ...
+python tools/database/db_backup.py restore --destination ... --target <empty-dir> [--version N]
+```
+
+```python
+from stellariso.database.backup import (
+    create_backup,
+    push_backup,
+    restore_backup,
+    verify_backup,
+    list_backups,
+)
+
+version = create_backup(db)  # every file hashed; <db>/backup/versions/vNNNNNNN/manifest.json
+push_backup(db, "user@host:/path/backups/stellariso/")  # sends only what the repository lacks
+restore_backup("user@host:/path/backups/stellariso/", "restored-db", version=2)
+```
+
+- The repository holds `objects/<sha256[:2]>/<sha256>` (each file's
+  bytes once, content-addressed) and `versions/vNNNNNNN/manifest.json`
+  (path, size, sha256 of every backed-up file); any version restores
+  from the objects its manifest names.
+- A version holds every file under the root except the tools' state
+  (`backup/`, `export/`, `.staging/`, `.restore-cache/`,
+  `signature_cache.json`), named in each manifest's `excluded`.
+- `verify` checks presence and size (a dry run of the object rsync);
+  a restore hashes every object it pulls before anything lands, builds
+  the tree beside the target, and renames it into place — the target
+  appears complete or not at all, and must be empty or absent.
+- A push hashes every object it is about to send: a file rewritten
+  since its version was recorded stops the push (push that version from
+  the database state that recorded it).
+
 The export/rsync/verify machinery (`tools/database/db_transfer.py` — export
 plans with per-file checksums, an assembled rsync command, receiving-
-side verification, manifest-schema upgrades) and the status CLI
-(`tools/database/db_status.py`) ship with the repository checkout, not with the
-installed package; in an installed-package context use the Python API
-above.
+side verification, manifest-schema upgrades), the status CLI
+(`tools/database/db_status.py`), and the backup CLI
+(`tools/database/db_backup.py`) ship with the repository checkout, not
+with the installed package; in an installed-package context use the
+Python API above (the backup functions live in
+`stellariso.database.backup`).

@@ -70,6 +70,7 @@ construct("mist/1.2", paths=… or database=…) ──► MistIso / PadovaIso /
 | Legacy Padova archives (VizieR tables, derived fields, phase rules) | `construct("padova/<release>", paths=…)` | references/two-layers.md |
 | Many queries or interpolation along a custom coordinate | `iso.at(...)` / `interpolate_along(...)` | references/two-layers.md |
 | Build, complete, or query the offline database | `build_database`, `open_database`, `construct(database=…)` | references/database.md |
+| Back a database up (versioned, incremental, rsync only) or restore a version | `tools/database/db_backup.py`, `stellariso.database.backup` | references/database.md |
 | Obtain PARSEC isochrone tables | `CmdFormClient` + `CmdFieldSet` | references/parsec-cmd-form.md |
 
 ## Workflow — point query (the common case)
@@ -116,7 +117,8 @@ mist = stellariso.construct("mist/1.2", database=db, label="vvcrit0.4_full_isos"
 
 There is no implicit cache location: `database=` is passed explicitly
 everywhere, and after the build everything answers offline. Building,
-moving, merging, and the archives-only mode: references/database.md.
+moving, merging, backing up, and the archives-only mode:
+references/database.md.
 
 ## Workflow — obtaining PARSEC isochrones
 
@@ -166,7 +168,8 @@ toward them.
   implicit), provenance objects, or custom-coordinate interpolation
   matter.
 - `references/database.md` — read before building, completing, moving,
-  or merging a local database, or choosing the archives-only mode.
+  merging, or backing up a local database, or choosing the archives-only
+  mode.
 - `references/parsec-cmd-form.md` — read before driving the CMD form
   (field vocabulary, validation, records, politeness) or registering
   hand-obtained tables into a database.
