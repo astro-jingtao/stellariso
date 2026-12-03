@@ -92,6 +92,18 @@ COLIBRI options for v1.2S with their Z validity (from the form):
 - `NOV13` (Marigo 2013 + Rosenfield 2016): limited to 0.0001≤Z≤0.06.
 - `no`: PARSEC tracks only, no Z limitation.
 
+The form states that the pre-PARSEC track sets — Girardi et al. (2010),
+Marigo et al. (2008), Girardi et al. (2000) and Bertelli et al. (1994) —
+"are no longer included in the CMD web interface v3.2+" and are
+retrievable with a previous version, naming CMD v3.1 (its `isoc_kind`
+values `gi10a`, `gi10b`, `ma08`, `gi2000`). The versioned endpoints
+`cgi-bin/cmd_3.1`, `cmd_3.6`, `cmd_3.7` and `cmd_3.8` answer beside
+`cmd_3.9` (all HTTP 200 on 2026-12-03); stellariso drives 3.9 only and
+has no client for the earlier layouts. The 3.1 route is the one live
+channel to on-demand padova/2000 and padova/1994 isochrones beyond the
+static VizieR tables; [surveyed-sources.md](../surveyed-sources.md)
+records the 2008 generation, which was never a CMD option.
+
 ### Photometric system
 
 | Field | Control | Values | Default | Meaning |
@@ -323,3 +335,9 @@ papers); if the URL itself must be cited, use
   kinds) extracted from the capture; extinction confirmed to affect
   magnitudes only (paired submissions, A_V = 0 vs 1: every physical
   column identical, filter magnitudes shifted, mbolmag unchanged).
+- 2026-12-03: form page re-read live (HTTP 200; the server's TLS chain
+  needs the ZeroSSL root the package ships): the per-set composition
+  table above, the "Reimers is not applied for PARSEC v2.0 tracks"
+  statement, and the pre-PARSEC-track-set exclusion ("no longer included
+  in the CMD web interface v3.2+", retrievable with CMD v3.1) confirmed
+  verbatim; `cmd_3.1`, `cmd_3.6`, `cmd_3.7`, `cmd_3.8` all answer 200.

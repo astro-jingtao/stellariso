@@ -5,7 +5,7 @@ database. Each source entry states its class following the priority
 order: model-team origin first, official archives second, scientific
 archives third, third-party packages last.
 
-All URL verifications below were performed live on 2026-10-11 (every catalog URL is re-checked by `pytest -m network`); entries added later carry their own verification status inline.
+All URL verifications below were performed live on 2026-10-11 (every catalog URL is re-checked by `pytest -m network`); entries added later carry their own verification status inline. Sources that were surveyed and left out are recorded in [surveyed-sources.md](surveyed-sources.md).
 
 ## Acquisition policy
 
@@ -150,6 +150,12 @@ verification stays on; it is never disabled.
 - `[M/H] = 0` on the CMD form returns `Z = 0.014711`, not the
   present-solar `Z = 0.01524`; the offset is intrinsic to the PARSEC
   metallicity zero-point (documented in the CMD FAQ).
+- Track sets on the form (stated 2026-12-03): v1.2S 0.0001≤Z≤0.06
+  (−2.2≤[M/H]≤+0.5); v1.1 and v1.0 are listed but marked unavailable
+  (v1.0 was the only set reaching Z = 0.07); v2.0 0.0001≤Z≤0.03 with
+  rotation, and the form states "Reimers is not applied for PARSEC v2.0
+  tracks" — the `eta_reimers` field has no effect there. The full field
+  and per-set table is in [parsec/cmd-form.md](parsec/cmd-form.md).
 
 ### Scientific references
 
