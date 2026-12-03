@@ -7,14 +7,17 @@ import gzip
 from pathlib import Path
 
 import pytest
+import requests
 
 from stellariso.database.core import Database, register_local_product
 from stellariso.database.design import FamilyAdapter
+from stellariso.exceptions import SourceUnavailableError
 from stellariso.integrity import sha256_bytes
 from stellariso.models.padova.design import PadovaAdapter
 from stellariso.warnings import (
     CatalogChecksumMismatchWarning,
     CatalogSizeMismatchWarning,
+    SourceFallbackWarning,
 )
 
 
@@ -161,13 +164,31 @@ class _FakeResponse:
 
 
 class _FakeSession:
-    def __init__(self, payload: bytes) -> None:
+    """Serves ``payload`` for every URL, or per-URL payloads/exceptions
+    through ``by_url`` (an exception value is raised instead)."""
+
+    def __init__(self, payload: bytes, by_url: dict | None = None) -> None:
         self._payload = payload
-        self.requested = []
+        self._by_url = by_url or {}
+        self.requested: list[str] = []
+        self.timeouts: list = []
 
     def get(self, url, stream=True, timeout=None):
         self.requested.append(url)
-        return _FakeResponse(self._payload)
+        self.timeouts.append(timeout)
+        outcome = self._by_url.get(url, self._payload)
+        if isinstance(outcome, BaseException):
+            raise outcome
+        return _FakeResponse(outcome)
+
+
+_BASES = (
+    "http://vizier.nao.ac.jp/ftp/cats",
+    "https://cdsarc.cds.unistra.fr/ftp/cats",
+    "http://vizier.china-vo.org/ftp/cats",
+    "http://vizier.iucaa.in/ftp/cats",
+    "https://vizier.inasan.ru/ftp/cats",
+)
 
 
 class TestFetch:
@@ -211,6 +232,126 @@ class TestFetch:
         assert "decompressed" not in entry
         assert (directory / "ReadMe").read_bytes() == b"ReadMe text"
 
+    def test_fetch_uses_a_short_connect_timeout_and_the_long_read_timeout(self, adapter, tmp_path):
+        design = _design(adapter, "1994")
+        directory = tmp_path / design.relative_dir
+        directory.mkdir(parents=True)
+        session = _FakeSession(gzip.compress(b"rows"))
+        with pytest.warns((CatalogChecksumMismatchWarning, CatalogSizeMismatchWarning)):
+            adapter.fetch_part(design, _part(design, "table1"), directory, session=session)
+        assert session.timeouts == [(30, 60)]
+
+
+class TestSourceFallback:
+    """Each file is tried on the catalog's native-tree bases in order."""
+
+    def _directory(self, tmp_path, design):
+        directory = tmp_path / design.relative_dir
+        directory.mkdir(parents=True, exist_ok=True)
+        return directory
+
+    def test_catalog_declares_the_order_and_urls_share_the_default_base(self, adapter):
+        cat = adapter._catalog()
+        assert adapter._bases() == _BASES
+        assert cat["canonical_base"] in cat["fallback_bases"]
+        assert cat["mirror_base"] not in cat["fallback_bases"]
+        for design in adapter.designs():
+            for part in design.parts:
+                url = design.facts["files"][part.name]["url"]
+                pairs = adapter._candidate_urls(url)
+                assert [b for b, _ in pairs] == list(_BASES)
+                assert all(
+                    u.endswith("/ftp/cats/J/A+AS/" + url.split("/ftp/cats/J/A+AS/")[1])
+                    for _, u in pairs
+                )
+
+    def test_default_source_first_and_silently(self, tmp_path):
+        adapter = PadovaAdapter()
+        design = _design(adapter, "1994")
+        session = _FakeSession(gzip.compress(b"rows"))
+        with pytest.warns((CatalogChecksumMismatchWarning, CatalogSizeMismatchWarning)):
+            entry = adapter.fetch_part(
+                design, _part(design, "table1"), self._directory(tmp_path, design), session=session
+            )
+        assert session.requested == [_BASES[0] + "/J/A+AS/106/275/table1.gz"]
+        assert entry["url"] == session.requested[0]
+
+    def test_falls_through_to_the_next_live_source_and_warns(self, tmp_path):
+        adapter = PadovaAdapter()
+        design = _design(adapter, "1994")
+        payload = gzip.compress(b"rows")
+        dead = {
+            _BASES[0] + "/J/A+AS/106/275/table1.gz": requests.ConnectTimeout("tunnel hang"),
+            _BASES[1] + "/J/A+AS/106/275/table1.gz": requests.ConnectTimeout("tunnel hang"),
+        }
+        session = _FakeSession(payload, by_url=dead)
+        with pytest.warns(SourceFallbackWarning, match="fetched from .*china-vo") as record:
+            entry = adapter.fetch_part(
+                design, _part(design, "table1"), self._directory(tmp_path, design), session=session
+            )
+        assert session.requested == [b + "/J/A+AS/106/275/table1.gz" for b in _BASES[:3]]
+        assert entry["url"] == _BASES[2] + "/J/A+AS/106/275/table1.gz"
+        assert entry["sha256"] == sha256_bytes(payload)
+        assert "ConnectTimeout" in str(record[0].message)
+        # the catalog-tripwire warnings fire as for any stand-in payload
+        assert {w.category for w in record} >= {
+            SourceFallbackWarning,
+            CatalogChecksumMismatchWarning,
+            CatalogSizeMismatchWarning,
+        }
+
+    def test_a_source_that_failed_is_tried_last_for_the_rest_of_the_process(self, tmp_path):
+        adapter = PadovaAdapter()
+        design = _design(adapter, "2000")
+        payload = gzip.compress(b"rows")
+        dead = {
+            b + "/J/A+AS/141/371/isochron.dat.gz": requests.ConnectionError("down")
+            for b in _BASES[:2]
+        }
+        session = _FakeSession(payload, by_url=dead)
+        with pytest.warns(
+            (SourceFallbackWarning, CatalogChecksumMismatchWarning, CatalogSizeMismatchWarning)
+        ):
+            adapter.fetch_part(
+                design,
+                _part(design, "isochron"),
+                self._directory(tmp_path, design),
+                session=session,
+            )
+        assert adapter._bases() == (_BASES[2], _BASES[3], _BASES[4], _BASES[0], _BASES[1])
+        session = _FakeSession(payload)
+        with pytest.warns(
+            (SourceFallbackWarning, CatalogChecksumMismatchWarning, CatalogSizeMismatchWarning)
+        ):
+            entry = adapter.fetch_part(
+                design,
+                _part(design, "isochsum"),
+                self._directory(tmp_path, design),
+                session=session,
+            )
+        # the first live source is asked first now; the default is still reached for, last
+        assert session.requested == [_BASES[2] + "/J/A+AS/141/371/isochsum.dat.gz"]
+        assert entry["url"] == session.requested[0]
+
+    def test_every_source_failing_raises_and_writes_nothing(self, tmp_path):
+        adapter = PadovaAdapter()
+        design = _design(adapter, "1994")
+        payload = gzip.compress(b"rows")
+        dead = {b + "/J/A+AS/106/275/table2.gz": requests.ConnectionError("down") for b in _BASES}
+        session = _FakeSession(payload, by_url=dead)
+        directory = self._directory(tmp_path, design)
+        with pytest.raises(SourceUnavailableError, match="any source") as record:
+            adapter.fetch_part(
+                design, _part(design, "table2"), directory, session=session, log=lambda _: None
+            )
+        assert all(base in str(record.value) for base in _BASES)
+        assert not list(directory.iterdir())
+
+    def test_a_foreign_default_base_is_a_catalog_error(self):
+        adapter = PadovaAdapter()
+        with pytest.raises(ValueError, match="does not lie under"):
+            adapter._candidate_urls("https://example.org/ftp/cats/J/A+AS/106/275/table1.gz")
+
 
 class TestManifestAndReport:
     def test_manifest_fields(self, adapter):
@@ -224,7 +365,10 @@ class TestManifestAndReport:
     def test_family_section(self, adapter):
         section = adapter.family_section(_design(adapter, "1994"))
         assert section["vizier_catalog"] == "J/A+AS/106/275"
-        assert section["channel"] == "adac_mirror_native_tree"
+        assert section["channel"] == "vizier_native_tree"
+        assert section["default_base"] == _BASES[0]
+        assert section["fallback_bases"] == list(_BASES[1:])
+        assert section["canonical_base"] == _BASES[1]
 
     def test_fetch_cost_is_a_download(self, adapter):
         design = _design(adapter, "2000")

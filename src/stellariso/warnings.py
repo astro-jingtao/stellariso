@@ -17,6 +17,7 @@ __all__ = [
     "IncompleteMetadataWarning",
     "NearestGridPointWarning",
     "PhaseMappingWarning",
+    "SourceFallbackWarning",
     "StellarIsoWarning",
     "ThirdPartySourceWarning",
 ]
@@ -49,6 +50,13 @@ class PhaseMappingWarning(StellarIsoWarning):
 
 class ThirdPartySourceWarning(StellarIsoWarning):
     """An asset was (or would be) obtained from a non-official source."""
+
+
+class SourceFallbackWarning(StellarIsoWarning):
+    """A catalog file was fetched from a source other than the release
+    catalog's default one because the default (and possibly further
+    sources ahead in the order) failed; the URL actually used is
+    recorded with the file."""
 
 
 class ChecksumUnavailableWarning(StellarIsoWarning):

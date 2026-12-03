@@ -214,9 +214,11 @@ What the sources publish (verified live 2026-10-11/10-15, padova 2026-11-10/11-1
   post-AGB/WD sequences included) and `padova/2000` (Girardi et al. 2000,
   `J/A+AS/141/371`: one grid table plus its characteristic-point summary
   that anchors the phase classification). The original host is dead; the
-  ADAC mirror's native tree is the verified channel (the canonical CDS
-  host is unreachable from this network). Both in-scope directories
-  total ~3.8 MB; sha256 computed at download and recorded per file.
+  build tries the native trees of the VizieR hosts in a fixed order
+  (the ADAC mirror, the canonical CDS host, China-VO, IUCAA, INASAN) and
+  records the URL that served each file — no two hosts are assumed to
+  serve identical bytes. Both in-scope directories total ~3.8 MB; sha256
+  computed at download and recorded per file.
 - PARSEC: no isochrone packages exist. The official CMD web form computes
   isochrone tables server-side on request and is scriptable when given
   the complete current field set (verified 2026-10-14); the declared
@@ -277,7 +279,7 @@ registry, verification dates, and known caveats.
 
 ```bash
 pytest                # offline suite (network tests deselected)
-pytest -m network     # live catalog-URL checks (6 MIST) + one live CMD form job
+pytest -m network     # live catalog-URL checks (6 MIST), both Padova products built end to end, one live CMD form job
 ```
 
 Fixtures under `tests/data/` derive from real upstream data where

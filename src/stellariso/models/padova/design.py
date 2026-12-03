@@ -2,12 +2,15 @@
 generic database machinery.
 
 Every product is one static CDS/VizieR catalog directory, acquired as
-its in-scope files (the release catalog lists each file's exact URL,
+its in-scope files (the release catalog lists each file's default URL,
 size, and the sha256 verified at download time — upstream publishes no
-checksums). Two channels matter: the canonical cdsarc host is
-unreachable from this network (proxy tunnel failure), so acquisition
-goes through the ADAC mirror's native tree over plain HTTP; the channel
-actually used is recorded in every MANIFEST.
+checksums). Each file is tried on the native trees of the VizieR hosts
+in the catalog's fixed order — the ADAC mirror (default), then the
+canonical cdsarc host, China-VO, IUCAA, INASAN — and the URL that
+served it is what the MANIFEST records; a host that failed earlier in
+the process is tried last. Nothing assumes the hosts serve identical
+bytes: a file that hashes differently from the catalog's verified value
+warns (the MANIFEST's own sha256 is the integrity anchor).
 
 Each ``.gz`` part is kept verbatim as the integrity anchor and
 decompressed beside it at fetch time (``extracts`` stays False: there is
@@ -37,10 +40,15 @@ from stellariso.database.design import (
 )
 from stellariso.database.manifest import utc_now_iso
 from stellariso.database.signature_cache import SignatureCache
+from stellariso.exceptions import SourceUnavailableError
 from stellariso.integrity import download_file, sha256_file
 from stellariso.models import catalog as load_catalog
 from stellariso.registry import references
-from stellariso.warnings import CatalogChecksumMismatchWarning, CatalogSizeMismatchWarning
+from stellariso.warnings import (
+    CatalogChecksumMismatchWarning,
+    CatalogSizeMismatchWarning,
+    SourceFallbackWarning,
+)
 
 __all__ = ["PadovaAdapter"]
 
@@ -50,6 +58,13 @@ _VIZIER_CATALOG: dict[str, str] = {
 }
 
 _TABLE_NAME = re.compile(r"table[1-6]$")
+
+#: per-attempt cost of a dead host: the connect timeout bounds a hanging
+#: proxy tunnel, the read timeout a proxy that accepts the request and never
+#: answers for a dead plain-HTTP upstream; the files are a few MB, so a
+#: host that sends nothing for a minute is stalled, not slow
+_CONNECT_TIMEOUT = 30
+_READ_TIMEOUT = 60
 
 
 def _default_session() -> requests.Session:
@@ -62,6 +77,31 @@ class PadovaAdapter(FamilyAdapter):
     """Legacy Padova: static VizieR archive products, fetched per file."""
 
     family = "padova"
+
+    def __init__(self) -> None:
+        """Start with no host remembered as failed."""
+        #: native-tree bases that failed earlier in this process, with the
+        #: reason; they keep their turn, but after the ones that have not
+        self._failed_bases: dict[str, str] = {}
+
+    # -- sources ----------------------------------------------------------
+
+    def _bases(self) -> tuple[str, ...]:
+        """The native-tree bases in try order: the catalog's default first,
+        then its fallbacks; a base that failed earlier in this process last."""
+        cat = self._catalog()
+        order = [cat["mirror_base"], *cat["fallback_bases"]]
+        fresh = [b for b in order if b not in self._failed_bases]
+        stale = [b for b in order if b in self._failed_bases]
+        return (*fresh, *stale)
+
+    def _candidate_urls(self, url: str) -> list[tuple[str, str]]:
+        """(base, url) pairs for one catalog file, in try order."""
+        mirror = self._catalog()["mirror_base"]
+        if not url.startswith(mirror):
+            raise ValueError(f"catalog url {url!r} does not lie under the default base {mirror!r}")
+        path = url[len(mirror) :]
+        return [(base, f"{base}{path}") for base in self._bases()]
 
     # -- enumeration ------------------------------------------------------
 
@@ -173,12 +213,52 @@ class PadovaAdapter(FamilyAdapter):
         client: Any = None,
         log: Callable[[str], None] = print,
     ) -> dict:
-        """Download one archive file and record its checksum and size."""
+        """Download one archive file and record its checksum, size and the
+        URL that served it.
+
+        The hosts are tried in ``_bases`` order until one delivers the
+        file; a host that fails is remembered for the rest of the process
+        and tried last from then on. A file served by a host other than
+        the default warns (``SourceFallbackWarning``) — the build does not
+        assume the hosts serve identical bytes, so the catalog's verified
+        sha256 stays a tripwire and the file's own sha256 the anchor.
+        """
         if session is None:
             session = _default_session()
         facts = design.facts["files"][part.name]
-        url = facts["url"]
-        sha, size = download_file(url, directory / part.filename, session)
+        candidates = self._candidate_urls(facts["url"])
+        failures: list[str] = []
+        url = sha = size = None
+        for base, candidate in candidates:
+            try:
+                sha, size = download_file(
+                    candidate,
+                    directory / part.filename,
+                    session,
+                    timeout=(_CONNECT_TIMEOUT, _READ_TIMEOUT),
+                )
+            except requests.RequestException as exc:
+                self._failed_bases[base] = f"{type(exc).__name__}: {exc}"
+                failures.append(f"{base}: {type(exc).__name__}")
+                log(
+                    f"{design.relative_dir}: {part.filename}: {base} failed ({type(exc).__name__}); trying the next source"
+                )
+                continue
+            url = candidate
+            break
+        if url is None:
+            raise SourceUnavailableError(
+                f"{design.relative_dir}: {part.filename} could not be fetched from any "
+                f"source: " + "; ".join(failures)
+            )
+        if url != candidates[0][1]:
+            warnings.warn(
+                f"{design.relative_dir}: {part.filename} was fetched from {url} after the "
+                f"sources ahead of it in the catalog order failed ({'; '.join(failures)}); "
+                "the URL actually used is recorded in the MANIFEST",
+                SourceFallbackWarning,
+                stacklevel=2,
+            )
         expected_sha = facts.get("sha256")
         if expected_sha is not None and sha != expected_sha:
             warnings.warn(
@@ -218,18 +298,18 @@ class PadovaAdapter(FamilyAdapter):
     # -- manifest and report ---------------------------------------------------
 
     def manifest_fields(self, design: ProductDesign) -> dict:
-        """Citation list and the mirror-channel source note."""
+        """Citation list and the source note."""
         vizier = _VIZIER_CATALOG[design.release]
         return {
             "source_class": "scientific_archive",
             "note": (
                 f"CDS/VizieR static catalog archive {vizier}, acquired "
-                "file-by-file from the ADAC mirror's native tree "
-                "(http://vizier.nao.ac.jp/ftp/cats) over plain HTTP (the "
-                "canonical cdsarc host is unreachable from this network); "
-                "upstream publishes no checksums — sha256 computed at "
-                "download; each .gz part is kept verbatim beside its "
-                "decompressed twin"
+                "file-by-file from the native trees of the VizieR hosts in a "
+                "fixed order (the ADAC mirror by default, then the canonical "
+                "cdsarc host, China-VO, IUCAA, INASAN); the URL recorded with "
+                "each file is the one that served it; upstream publishes no "
+                "checksums — sha256 computed at download; each .gz part is "
+                "kept verbatim beside its decompressed twin"
             ),
             "format": design.facts.get("format"),
             "physics": design.facts.get("physics"),
@@ -237,11 +317,14 @@ class PadovaAdapter(FamilyAdapter):
         }
 
     def family_section(self, design: ProductDesign) -> dict:
-        """Per-release format notes and the Z_ref each [Fe/H] derives from."""
+        """Per-release format notes and the source bases in try order."""
+        cat = self._catalog()
         return {
             "vizier_catalog": _VIZIER_CATALOG[design.release],
-            "channel": "adac_mirror_native_tree",
-            "canonical_host": "cdsarc.cds.unistra.fr",
+            "channel": "vizier_native_tree",
+            "default_base": cat["mirror_base"],
+            "fallback_bases": list(cat["fallback_bases"]),
+            "canonical_base": cat["canonical_base"],
         }
 
     def fetch_cost(self, design: ProductDesign, part: PartDesign) -> dict:
@@ -264,16 +347,18 @@ class PadovaAdapter(FamilyAdapter):
         """Report header naming the mirror channel and both releases."""
         cat = self._catalog()
         mirror = cat["mirror_base"]
+        bases = " -> ".join([mirror, *cat["fallback_bases"]])
         lines = [
             "Source: static CDS/VizieR catalog archives "
             "(J/A+AS/106/275 Bertelli et al. 1994; J/A+AS/141/371 "
             "Girardi et al. 2000); the original host pleiadi.pd.astro.it "
             "is effectively dead.",
-            f"Channel: ADAC mirror native tree ({mirror}) — plain HTTP, "
-            "no upstream checksums; sha256 computed at download (the "
-            "release catalog's values were verified identical on "
-            "2026-11-10 and 2026-11-12). The canonical cdsarc host is "
-            "unreachable from this network.",
+            f"Sources, tried in order per file: {bases}. The URL that "
+            "served each file is recorded in its MANIFEST; a file from a "
+            "source other than the first warns. No upstream checksums; "
+            "sha256 computed at download (the release catalog's values "
+            "were verified identical from the ADAC tree on 2026-11-10 and "
+            "2026-11-12 and from the China-VO tree on 2026-12-03).",
         ]
         total = 0
         for release_entry in cat["releases"]:
