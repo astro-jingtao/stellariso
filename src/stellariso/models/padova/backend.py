@@ -392,7 +392,7 @@ def _p94_rgb_tip_and_trough(
     competing descent of the giant branches — the Hertzsprung-gap
     crossing of massive stars, the exit from a blue loop, a subgiant
     dip — proceeds toward redder log(Teff). Depth alone does not
-    separate them (the gap crossing drops 0.15-0.37 dex, as much as a
+    separate them (the gap crossing drops 0.15-0.38 dex, as much as a
     real intermediate-mass tip), direction does. The trough is the
     minimum after the tip. None when the best qualifying descent is
     smaller than _RGB_TIP_MIN_DROP_DEX: the tip of a low-metallicity
