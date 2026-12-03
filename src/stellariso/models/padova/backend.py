@@ -47,8 +47,10 @@ from stellariso.warnings import PhaseMappingWarning
 __all__ = [
     "MBOL_SUN_1994",
     "PADOVA_REFERENCES",
+    "X_REFERENCE_1994",
     "Z_REFERENCE_1994",
     "Z_REFERENCE_2000",
+    "feh_1994",
     "invert_flum",
     "padova_identity",
     "read_padova",
@@ -60,6 +62,10 @@ PADOVA_REFERENCES = references("padova")
 #: solar Z each release's [Fe/H] conversion is anchored on (registry data)
 Z_REFERENCE_2000 = 0.019
 Z_REFERENCE_1994 = 0.02
+#: solar X of the 1994 paper's composition grid (X_sun + Y_sun + Z_sun = 1
+#: with Y_sun = 0.28, the published solar table): its [Fe/H] relation is
+#: defined on the hydrogen fraction, log Z = log(X/X_sun) + log Z_sun + [Fe/H]
+X_REFERENCE_1994 = 0.70
 
 #: declared bolometric-magnitude zero point of the 1994 logL derivation
 MBOL_SUN_1994 = 4.77
@@ -118,7 +124,23 @@ def padova_identity(release: str) -> ModelIdentity:
 
 
 def _feh(z: float, z_reference: float) -> float:
+    """[Fe/H] = log10(Z/Z_ref) at fixed solar X (the 2000 release's conversion)."""
     return math.log10(z / z_reference)
+
+
+def feh_1994(z: float, y: float) -> float:
+    """[Fe/H] of the 1994 paper's definition, on the published hydrogen fraction.
+
+    Eq. (9) of Bertelli et al. 1994 (Sect. 6.2): log Z = log(X/X_sun) +
+    log Z_sun + [Fe/H] with X_sun = 0.70, Z_sun = 0.020, and X = 1 - Y - Z
+    of the table's own (Z, Y). The paper's linear fit (eq. 11,
+    [Fe/H] = 1.024 log Z + 1.739) reproduces this to 0.016 dex over
+    Z <= 0.008 and flattens beyond Z = 0.05; the definition is used.
+    """
+    x = 1.0 - y - z
+    return math.log10(z) - math.log10(x / X_REFERENCE_1994) - math.log10(Z_REFERENCE_1994)
+    x = 1.0 - y - z
+    return math.log10(z) - math.log10(x / X_REFERENCE_1994) - math.log10(Z_REFERENCE_1994)
 
 
 # -- padova/2000 phase: isochsum characteristic-point anchors ---------------------
@@ -560,7 +582,7 @@ def _read_1994(source: str | os.PathLike | TextIO, provenance: Provenance | None
     parsed = parse_padova1994(source)
     z = parsed.facts["initial_z"]
     y = parsed.facts["initial_helium"]
-    feh = _feh(z, Z_REFERENCE_1994)
+    feh = feh_1994(z, y)
     identity = padova_identity("1994")
     specs = _FIELD_SPECS["1994"]
 

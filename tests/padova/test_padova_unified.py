@@ -12,8 +12,10 @@ from stellariso.core import FieldOrigin
 from stellariso.exceptions import SourceUnavailableError
 from stellariso.models.padova.backend import (
     MBOL_SUN_1994,
+    X_REFERENCE_1994,
     Z_REFERENCE_1994,
     Z_REFERENCE_2000,
+    feh_1994,
     invert_flum,
     read_padova,
 )
@@ -106,6 +108,11 @@ class TestPadova2000Unified:
         feh = set_2000.parameter("initial_feh")
         assert feh.relation == "log10(initial_z / Z_ref)"
         assert feh.relation_parameters == {"Z_ref": Z_REFERENCE_2000}
+        # neither the paper nor the ReadMe states an [Fe/H] relation for
+        # this release: the conversion is stellariso's own, anchored on
+        # the ReadMe's solar composition
+        assert feh.source.value == "derived_by_stellariso"
+        assert "states an [Fe/H] relation" in feh.description
         assert set_2000.parameter("overshoot").values == (0.0, 1.0)
         assert set_2000.parameter("initial_helium").values == (0.24, 0.273)
         assert set_2000.parameter("initial_rotation").role.value == "not_applicable"
@@ -113,6 +120,12 @@ class TestPadova2000Unified:
         assert eta.role.value == "fixed"
         assert eta.value == 0.4
         assert eta.source.value == "scientific_publication"
+
+    def test_feh_values_follow_the_declared_conversion(self, set_2000):
+        feh = set_2000.parameter("initial_feh").values
+        assert feh == pytest.approx(
+            tuple(sorted(np.log10(z / Z_REFERENCE_2000) for z in (0.004, 0.019)))
+        )
 
 
 class TestPadova1994Unified:
@@ -204,11 +217,17 @@ class TestPadova1994Unified:
 
     def test_parameters(self, set_1994):
         feh = set_1994.parameter("initial_feh")
-        assert feh.relation_parameters == {"Z_ref": Z_REFERENCE_1994}
+        # the paper's definition runs on the hydrogen fraction (eq. 9):
+        # X = 1 - Y - Z of the table's own composition, X_sun = 0.70
+        assert feh.relation_parameters == {"X_ref": X_REFERENCE_1994, "Z_ref": Z_REFERENCE_1994}
+        assert feh.depends_on == ("initial_z", "initial_helium")
+        assert feh.source.value == "derived_from_official_relation"
+        assert "eq. 9" in feh.description
         assert set_1994.parameter("initial_z").values == (0.02,)
         assert set_1994.parameter("initial_helium").values == (0.28,)
         assert set_1994.parameter("overshoot").role.value == "implicit"
-        assert set_1994.parameter("initial_feh").values[0] == pytest.approx(0.0)
+        # the solar table: X = 0.70 = X_sun, so [Fe/H] is exactly 0
+        assert set_1994.parameter("initial_feh").values[0] == pytest.approx(0.0, abs=1e-12)
         # the paper states 0.35 rising to 1 without a functional form: the
         # entry stays implicit (no single value) and carries the statement
         eta = set_1994.parameter("eta_reimers")
@@ -217,6 +236,35 @@ class TestPadova1994Unified:
         assert "eta = 0.35 for low-mass stars" in eta.description
         assert "no functional form" in eta.description
         assert "Bertelli et al. 1994" in eta.description
+
+    @pytest.mark.parametrize(
+        ("z", "y", "expected"),
+        [
+            # the paper's six (Z, Y) compositions; expected from eq. 9
+            (0.0004, 0.23, -1.7401),
+            (0.001, 0.23, -1.3419),
+            (0.004, 0.24, -0.7324),
+            (0.008, 0.25, -0.4232),
+            (0.02, 0.28, 0.0),
+            (0.05, 0.352, 0.4663),
+        ],
+    )
+    def test_feh_follows_the_paper_definition(self, z, y, expected):
+        assert feh_1994(z, y) == pytest.approx(expected, abs=5e-5)
+
+    def test_feh_agrees_with_the_paper_linear_fit_below_z_0_01(self):
+        # eq. 11 of the paper ([Fe/H] = 1.024 log Z + 1.739) is a fit to
+        # eq. 9; the two agree to 0.016 dex over Z <= 0.008 and part by
+        # 0.06 at Z = 0.05, where the paper notes the relation flattens
+        for z, y in ((0.0004, 0.23), (0.001, 0.23), (0.004, 0.24), (0.008, 0.25)):
+            assert abs(feh_1994(z, y) - (1.024 * np.log10(z) + 1.739)) < 0.016
+        assert abs(feh_1994(0.05, 0.352) - (1.024 * np.log10(0.05) + 1.739)) > 0.05
+
+    def test_feh_differs_from_the_fixed_x_conversion(self):
+        # log10(Z/0.02) holds X at the solar value; the paper's X falls as
+        # Z rises, so the two part by 0.04 dex at the lowest Z
+        assert feh_1994(0.0004, 0.23) - np.log10(0.0004 / 0.02) == pytest.approx(-0.0412, abs=5e-4)
+        assert feh_1994(0.05, 0.352) - np.log10(0.05 / 0.02) == pytest.approx(0.0684, abs=5e-4)
 
 
 class TestProvenanceAndIdentity:
