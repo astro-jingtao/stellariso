@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+import shutil
 
 import pytest
 
@@ -367,8 +368,24 @@ class TestExport:
 class TestRsync:
     def test_command_assembly(self, tmp_path: Path):
         command = rsync_command(tmp_path / "db", tmp_path / "db" / "export" / "x", "host:/db")
-        assert command.startswith("rsync -a --info=progress2 --files-from=")
+        assert command.startswith("rsync -ar --info=progress2 --files-from=")
         assert command.endswith(" host:/db")
+
+    @pytest.mark.skipif(shutil.which("rsync") is None, reason="rsync is not on PATH")
+    def test_run_transfers_the_content_of_the_product_directories(self, tmp_path: Path):
+        # files.rsync lists product directories: under --files-from, -a
+        # without -r would create them empty
+        db = tmp_path / "db"
+        _product(db, _cell(0.0))
+        _mist_product(db)
+        result = export_database(db, name="send", checksums="all", log=lambda *_: None)
+        receiver = tmp_path / "receiver"
+        receiver.mkdir()
+        run_rsync(db, result.outdir, f"{receiver}/", log=lambda *_: None)
+        report = verify_transfer(receiver, receiver / "export" / "send" / "transfer.json")
+        assert report.ok, report.summary()
+        readme = (result.outdir / "README.md").read_text(encoding="utf-8")
+        assert "rsync -ar --info=progress2 --files-from=" in readme
 
     def test_run_without_rsync_fails_loudly(self, tmp_path, monkeypatch):
 

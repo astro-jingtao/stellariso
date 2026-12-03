@@ -562,9 +562,13 @@ def _export_readme(root: Path, name: str, plan: dict) -> str:
         "## Sending\n"
         "\n"
         "```bash\n"
-        f"rsync -a --info=progress2 --files-from={root / 'export' / name / 'files.rsync'} "
+        f"rsync -ar --info=progress2 --files-from={root / 'export' / name / 'files.rsync'} "
         f"{root}/ user@host:/path/to/target-db/\n"
         "```\n"
+        "\n"
+        "`-r` is explicit: under `--files-from` (which lists the product\n"
+        "directories) `-a` alone would copy the directories but recurse into\n"
+        "none of them.\n"
         "\n"
         "Without rsync (Windows): copy every path listed in files.txt from a "
         "matching tree, or use the merge channel "
@@ -641,11 +645,15 @@ def verify_transfer(database: str | Path, plan_path: str | Path) -> VerifyReport
 
 
 def rsync_command(database: str | Path, export_dir: str | Path, destination: str) -> str:
-    """The transport command for one export (assembled, not run)."""
+    """The transport command for one export (assembled, not run).
+
+    ``-r`` is spelled out: ``files.rsync`` lists product directories, and
+    under ``--files-from`` ``-a`` recurses into none of them on its own.
+    """
     database = Path(database)
     export_dir = Path(export_dir)
     return (
-        f"rsync -a --info=progress2 "
+        f"rsync -ar --info=progress2 "
         f"--files-from={export_dir / 'files.rsync'} {database}/ {destination}"
     )
 
@@ -667,7 +675,7 @@ def run_rsync(
     export_dir = Path(export_dir)
     command = [
         "rsync",
-        "-a",
+        "-ar",
         "--info=progress2",
         f"--files-from={export_dir / 'files.rsync'}",
         f"{database}/",

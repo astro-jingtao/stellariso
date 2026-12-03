@@ -185,7 +185,7 @@ Writes `<db>/export/<name>/` (the plan travels with the database, so rsync from 
 | file | content |
 |---|---|
 | `transfer.json` | the machine-readable plan: selection, per-product entries (identity, kind, axes, state, every file with path/size/sha256), totals |
-| `files.rsync` | the `rsync -a --files-from` path table: product directories plus the plan itself |
+| `files.rsync` | the `rsync -ar --files-from` path table: product directories plus the plan itself |
 | `files.txt` | the same expanded to file level (for copy / robocopy / manual checks) |
 | `README.md` | the receiving procedure |
 
@@ -195,7 +195,7 @@ Selection is declarative: `families`, `collections`, `labels`, `products` (expli
 
 ### Transport
 
-- **rsync**: `python tools/database/db_transfer.py rsync <db> --name N --destination user@host:/path/db/` assembles the command (`rsync -a --info=progress2 --files-from=<plan>/files.rsync <db>/ dest`); `--exec` runs it. rsync is assembled, not reimplemented; without rsync on PATH the tool says so (on Windows: WSL or cwRsync).
+- **rsync**: `python tools/database/db_transfer.py rsync <db> --name N --destination user@host:/path/db/` assembles the command (`rsync -ar --info=progress2 --files-from=<plan>/files.rsync <db>/ dest`); `--exec` runs it. `-r` is explicit: `files.rsync` lists the product directories, and under `--files-from` `-a` recurses into none of them on its own. rsync is assembled, not reimplemented; without rsync on PATH the tool says so (on Windows: WSL or cwRsync).
 - **copy channel**: `merge_database` below — pure shutil with checksum verification, cross-platform.
 
 ### Merge
