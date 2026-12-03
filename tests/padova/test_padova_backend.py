@@ -30,7 +30,7 @@ class TestOpenGrid:
         assert grid_2000.identity.label == "padova/2000"
         assert len(grid_2000) == 5
         assert grid_1994.identity.label == "padova/1994"
-        assert len(grid_1994) == 5  # four table5 blocks + one table1 block
+        assert len(grid_1994) == 10  # six table5 + three table1 + one table2 blocks
 
     def test_summary_companion_not_read_as_a_grid_file(self, grid_2000):
         # only isochron.dat carries isochrones; isochsum.dat is the
@@ -51,7 +51,7 @@ class TestGridSelection:
         assert grid_2000.axis_values("log_age") == (7.8, 9.0, 10.0)
         assert grid_2000.axis_values("initial_z") == (0.004, 0.019)
         assert grid_2000.axis_values("overshoot") == (0.0, 1.0)
-        assert grid_1994.axis_values("initial_z") == (0.0004, 0.02)
+        assert grid_1994.axis_values("initial_z") == (0.0004, 0.001, 0.02)
 
     def test_exact_selection(self, grid_2000):
         iso = grid_2000.get_isochrone(method="exact", log_age=9.0, initial_z=0.019, overshoot=1.0)

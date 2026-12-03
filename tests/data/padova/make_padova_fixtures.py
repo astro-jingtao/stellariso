@@ -15,14 +15,21 @@ read stay intact):
   Z=0.019, log(age)=9.00), (1, 0.019, 10.00), (0, 0.019, 9.00),
   (1, 0.004, 9.00), and (1, 0.019, 7.80); the summary file keeps the
   characteristic-point rows of exactly those five.
-- p1994/table5 (Z=0.02): blocks log(age) = 7.00 (young, Mwind rows),
-  9.00 (one mass jump), 10.00 (two mass jumps, post-AGB/WD tail).
-- p1994/table1 (Z=0.0004): block log(age) = 9.50 (two jumps at the
-  lowest metallicity).
+- p1994/table5 (Z=0.02): blocks log(age) = 6.60 (a 52 Msun star's
+  yellow-supergiant turn, no RGB tip), 6.70 (the 35.8 Msun plateau
+  end a descent rule took for a tip), 6.90 (a 21.8 Msun tip with a
+  0.096 dex drop), 7.00 (young, Mwind rows), 9.00 (one mass jump),
+  10.00 (two mass jumps, post-AGB/WD tail).
+- p1994/table1 (Z=0.0004): blocks log(age) = 8.20 (a 3.8 Msun tip with
+  a 0.044 dex drop, the no-luminosity-signature regime), 9.50 (two
+  jumps at the lowest metallicity), 10.30 (the oldest block, whose
+  post-AGB jump breaks the luminosity by more than 0.3 dex).
+- p1994/table2 (Z=0.001): block log(age) = 7.10 (a 17 Msun star's
+  yellow turn 0.09 dex bluer than the table's RGB tips).
 
 Usage: python make_padova_fixtures.py <downloaded-dir> <tests-data-dir>
-with <downloaded-dir> holding the seven original .gz files + two
-ReadMe files under j106275/ and j141371/ subdirectories.
+with <downloaded-dir> holding the original .gz files + the two ReadMe
+files under j106275/ and j141371/ subdirectories.
 """
 
 from __future__ import annotations
@@ -92,8 +99,9 @@ def main(argv: list[str]) -> None:
         raise SystemExit(__doc__)
     src, out = Path(argv[1]), Path(argv[2])
     keep_p2000(src, out)
-    keep_p94(src, out, "table5", {6.70, 7.00, 9.00, 10.00})
-    keep_p94(src, out, "table1", {9.50})
+    keep_p94(src, out, "table5", {6.60, 6.70, 6.90, 7.00, 9.00, 10.00})
+    keep_p94(src, out, "table1", {8.20, 9.50, 10.30})
+    keep_p94(src, out, "table2", {7.10})
     print(f"wrote fixtures under {out}/p2000 and {out}/p1994")
 
 

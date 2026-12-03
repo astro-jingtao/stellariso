@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import shutil
+import warnings
 
 import numpy as np
 import pytest
@@ -19,6 +20,7 @@ from stellariso.models.padova.backend import (
     invert_flum,
     read_padova,
 )
+from stellariso.warnings import PhaseMappingWarning
 
 DATA = Path(__file__).parent.parent / "data" / "padova"
 
@@ -187,7 +189,8 @@ class TestPadova1994Unified:
 
     def test_wolf_rayet_rows_in_youngest_block(self, set_1994):
         iso = _iso(set_1994, log_age=6.7)
-        stages = iso.unified["phase"]
+        with pytest.warns(PhaseMappingWarning, match="no end of the first ascent"):
+            stages = iso.unified["phase"]
         wr = np.asarray(stages) == "wolf_rayet"
         assert wr.any()
         # stripped cores: massive and hotter than the turnoff
@@ -195,10 +198,13 @@ class TestPadova1994Unified:
         log_teff = np.asarray(iso.unified["log_effective_temperature"])
         assert (mini[wr] > 10.0).all()
         assert (log_teff[wr] > log_teff[~wr].max() - 0.1).all()
-        # and no other block carries them
-        for other in set_1994:
-            if other.selection["log_age"] != 6.7:
-                assert "wolf_rayet" not in set(other.unified["phase"])
+        # and no block but the two youngest carries them (the log age 6.6
+        # block has no RGB tip either and warns about it)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", PhaseMappingWarning)
+            for other in set_1994:
+                if other.selection["log_age"] not in (6.7, 6.6):
+                    assert "wolf_rayet" not in set(other.unified["phase"])
 
     def test_phase_young_block_has_no_remnant_stages(self, set_1994):
         iso = _iso(set_1994, log_age=7.0)

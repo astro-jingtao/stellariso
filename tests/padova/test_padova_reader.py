@@ -129,12 +129,12 @@ class TestParsePadova1994:
         assert p1994.facts["table"] == "table5"
         assert p1994.facts["initial_z"] == 0.02
         assert p1994.facts["initial_helium"] == 0.28
-        assert p1994.facts["n_isochrones"] == 4
+        assert p1994.facts["n_isochrones"] == 6
 
     def test_block_ages_in_file_order(self, p1994):
         # the archive lists isochrones oldest first; the reader preserves
         # the file's order
-        assert [b.log_age for b in p1994.blocks] == [10.0, 9.0, 7.0, 6.7]
+        assert [b.log_age for b in p1994.blocks] == [10.0, 9.0, 7.0, 6.9, 6.7, 6.6]
 
     def test_native_columns_verbatim(self, p1994):
         assert p1994.native.columns[:4] == ["log(Age)", "M", "log(Teff)", "Mbol"]

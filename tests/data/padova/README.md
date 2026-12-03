@@ -36,10 +36,19 @@ Both directories fetched from the ADAC mirror's native VizieR tree
   keeps exactly those five isochrones' characteristic points. Covers
   the Overshoot axis, two metallicities, a TP-AGB-ending old
   isochrone, and a C-ignition-ending young one.
-- `p1994/table5` (Z=0.02, Y=0.28): blocks log(age) = 6.70 (youngest
-  massive block, Wolf-Rayet rows), 7.00 (Mwind>0 rows), 9.00 (one mass
-  jump), 10.00 (two mass jumps; the post-AGB/WD tail).
-- `p1994/table1` (Z=0.0004, Y=0.23): block log(age) = 9.50.
+- `p1994/table5` (Z=0.02, Y=0.28): blocks log(age) = 10.00 (two mass
+  jumps; the post-AGB/WD tail), 9.00 (one mass jump), 7.00 (Mwind>0
+  rows), 6.90 (a 21.8 Msun RGB tip with a 0.096 dex drop), 6.70 (a
+  35.8 Msun star's flat Hertzsprung-gap plateau, no RGB tip), 6.60 (a
+  52 Msun star's yellow-supergiant turn, no RGB tip); the two youngest
+  carry the Wolf-Rayet rows.
+- `p1994/table1` (Z=0.0004, Y=0.23): blocks log(age) = 10.30 (the
+  oldest block; its post-AGB jump breaks the luminosity by 0.304 dex),
+  9.50 (two jumps at the lowest metallicity), 8.20 (a 3.8 Msun RGB tip
+  with a 0.044 dex drop — the no-luminosity-signature regime).
+- `p1994/table2` (Z=0.001, Y=0.23): block log(age) = 7.10 (a 17 Msun
+  star's yellow turn 0.09 dex bluer than the table's red-giant tips, no
+  RGB tip).
 
 The canonical file names (`isochron.dat`, `isochsum.dat`, `table1`,
 `table5`) are load-bearing: the padova/1994 reader assigns each

@@ -250,11 +250,15 @@ def _p94_log_surface_gravity(nt: NativeTable) -> np.ndarray:
 # constants were calibrated once on the full published archive (every
 # block resolves to a consistent stage chain, Wolf-Rayet rows appear only
 # in the youngest blocks); the AGB-onset rise was calibrated on the
-# source-labelled EHeb anchor of padova/2000.
+# source-labelled EHeb anchor of padova/2000; the RGB-tip constants sit in
+# measured gaps of both archives (the registry text carries the numbers).
 _MASS_DROP = 1e-3  # Msun; a current-mass discontinuity of the tables
-_RGB_DROP_LOGF_DEX = 0.3  # RGB->HB drops break the luminosity; AGB->P-AGB do not
+_RGB_DROP_LOGF_DEX = 0.3  # the luminosity break of the RGB->HB mass jump
 _TO_FALL_DEX = 0.1  # Teff fall off the main sequence that identifies the turnoff
-_RGB_TIP_MIN_DROP_DEX = 0.1  # smallest descent that still identifies the tip
+_RGB_TIP_REDDEST_TOL_DEX = 0.02  # how far the tip may lie from the reddest point so far
+_RGB_TIP_MAX_LOGTEFF = 3.74  # an RGB tip is a red-giant point; yellow turns are not tips
+_RGB_TIP_DEPARTURE_DEX = 0.03  # the blueward departure that follows the tip ...
+_RGB_TIP_DEPARTURE_ROWS = 12  # ... within this many rows
 _AGB_ONSET_RISE_DEX = 0.5  # logL rise above the post-ignition trough that starts the AGB
 _WR_MINI = 10.0  # Msun; stripped cores below this are not Wolf-Rayet stars
 
@@ -273,9 +277,11 @@ def _unresolved_stages(n: int) -> np.ndarray:
 
 def _unresolved_rgb_tip() -> None:
     warnings.warn(
-        "padova/1994 shape rules found no luminosity descent of at least "
-        f"{_RGB_TIP_MIN_DROP_DEX} dex toward equal-or-bluer log(Teff) among "
-        "the giant rows of one isochrone, so the RGB tip (and with it the "
+        "padova/1994 shape rules found no end of the first ascent among the "
+        "giant rows of one isochrone: no local luminosity maximum that is the "
+        "brightest and the reddest point so far on the red-giant branch and is "
+        f"followed within {_RGB_TIP_DEPARTURE_ROWS} rows by a point at least "
+        f"{_RGB_TIP_DEPARTURE_DEX} dex bluer, so the RGB tip (and with it the "
         "RGB / core-helium-burning / AGB boundaries) is not identifiable; "
         "the giant rows are classified 'unknown'",
         PhaseMappingWarning,
@@ -323,8 +329,12 @@ def _p94_mass_drops(
     """Locate the current-mass discontinuities and classify each.
 
     An RGB-to-HB jump breaks the luminosity (the ZAHB sits well below
-    the tip); the AGB-to-post-AGB jump does not (the luminosity carries
-    through at the tip level before the white-dwarf decline).
+    the tip); the first luminosity-breaking discontinuity is that jump.
+    Every later discontinuity is the AGB-to-post-AGB jump whatever its
+    luminosity break (at the lowest metallicities the post-AGB star can
+    start more than 0.3 dex below the AGB tip); a second breaking drop
+    left unclassified would let the giant rows run into the white-dwarf
+    tail.
     """
     drop_rows = np.flatnonzero(np.diff(mass) < -_MASS_DROP) + 1
     rgb_drop = None
@@ -332,9 +342,8 @@ def _p94_mass_drops(
     for i in drop_rows:
         pre = float(np.max(log_l[max(0, i - 3) : i]))
         post = float(np.min(log_l[i : i + 3])) if i < n else log_l[-1]
-        if pre - post > _RGB_DROP_LOGF_DEX:
-            if rgb_drop is None:
-                rgb_drop = int(i)
+        if rgb_drop is None and pre - post > _RGB_DROP_LOGF_DEX:
+            rgb_drop = int(i)
         elif pagb_drop is None:
             pagb_drop = int(i)
     first_drop = n if len(drop_rows) == 0 else int(drop_rows[0])
@@ -385,36 +394,55 @@ def _p94_rgb_tip_and_trough(
 ) -> tuple[int | None, int | None]:
     """RGB tip and post-ignition trough among ``rows``, or (None, None).
 
-    The tip is the luminosity maximum preceding the largest peak-to-
-    trough drop whose trough is not redder than its peak: at the
-    helium-ignition descent the star moves from the RGB tip down to the
-    horizontal branch at equal-or-bluer temperature, whereas every
-    competing descent of the giant branches — the Hertzsprung-gap
-    crossing of massive stars, the exit from a blue loop, a subgiant
-    dip — proceeds toward redder log(Teff). Depth alone does not
-    separate them (the gap crossing drops 0.15-0.38 dex, as much as a
-    real intermediate-mass tip), direction does. The trough is the
-    minimum after the tip. None when the best qualifying descent is
-    smaller than _RGB_TIP_MIN_DROP_DEX: the tip of a low-metallicity
-    intermediate-mass star has no luminosity signature (the star leaves
-    it at constant luminosity into a blue loop) and no luminosity-based
-    locator can place it.
+    The tip is the end of the first ascent: the first local luminosity
+    maximum among ``rows`` that is the brightest and the reddest point
+    so far, lies on the red-giant branch (an RGB tip is a red-giant
+    point; the yellow-supergiant turn of a very massive star is not
+    one), and is followed within _RGB_TIP_DEPARTURE_ROWS rows by a
+    point at least _RGB_TIP_DEPARTURE_DEX bluer — the departure for the
+    horizontal branch or a blue loop, however small the luminosity drop
+    at the tip (a low-metallicity intermediate-mass star leaves it at
+    nearly constant luminosity, so depth is no signature). Consecutive
+    rows of equal luminosity and near-equal temperature count as one
+    point (the tables print Mbol to 0.001 mag and the top of an ascent
+    can appear twice); the tip is the first of them. A subgiant-branch
+    wiggle fails the departure test (the star keeps reddening), a
+    Hertzsprung-gap plateau fails the reddest test (its end lies bluer
+    than the reddest point so far), and an AGB thermal pulse is never
+    reached because the first ascent ends before it. The trough is the
+    minimum after the tip before the luminosity first rises above it
+    again. None when no row qualifies: the data then hold no RGB tip
+    (the most massive stars of the youngest isochrones cross to the
+    blue without one).
     """
-    seg = log_l[rows]
-    best_drop = -np.inf
-    best_i = best_j = None
-    for a in range(seg.size - 1):
-        later = rows[a + 1 :]
-        ok = later[log_teff[later] >= log_teff[rows[a]]]
-        if ok.size == 0:
+    seq = log_l[rows]
+    for a in range(seq.size - 1):
+        r = int(rows[a])
+        b = a
+        while (
+            b + 1 < seq.size
+            and seq[b + 1] == seq[b]
+            and abs(log_teff[rows[b + 1]] - log_teff[r]) <= _RGB_TIP_REDDEST_TOL_DEX
+        ):
+            b += 1
+        if a == 0 or b + 1 >= seq.size or not (seq[a - 1] < seq[a] and seq[b + 1] < seq[b]):
             continue
-        j = ok[np.argmin(log_l[ok])]
-        drop = seg[a] - log_l[j]
-        if drop > best_drop:
-            best_drop, best_i, best_j = drop, int(rows[a]), int(j)
-    if best_i is None or best_drop < _RGB_TIP_MIN_DROP_DEX:
-        return None, None
-    return best_i, best_j
+        so_far = rows[: a + 1]
+        if log_teff[r] - log_teff[so_far].min() > _RGB_TIP_REDDEST_TOL_DEX:
+            continue
+        if log_l[r] < log_l[so_far].max() - 1e-9 or log_teff[r] > _RGB_TIP_MAX_LOGTEFF:
+            continue
+        after = rows[b + 1 : b + 1 + _RGB_TIP_DEPARTURE_ROWS]
+        if after.size == 0 or log_teff[after].max() - log_teff[r] < _RGB_TIP_DEPARTURE_DEX:
+            continue
+        j = b + 1
+        jmin = j
+        while j < seq.size and seq[j] <= seq[a]:
+            if seq[j] < seq[jmin]:
+                jmin = j
+            j += 1
+        return r, int(rows[jmin])
+    return None, None
 
 
 def _p94_cheb_end(log_l: np.ndarray, rows: np.ndarray, tip: int, trough: int) -> int | None:

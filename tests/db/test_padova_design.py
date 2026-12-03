@@ -277,5 +277,5 @@ class TestIsDataFile:
         )
         db = Database(tmp_path)
         grid = db.grid("padova/1994", label="hand_tables")
-        assert len(grid) == 4
+        assert len(grid) == 6
         assert record.directory == tmp_path / "padova" / "1994" / "hand_tables"
