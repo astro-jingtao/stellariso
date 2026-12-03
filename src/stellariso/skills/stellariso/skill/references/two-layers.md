@@ -65,12 +65,20 @@ Neither Padova archive publishes a per-row phase; `phase` is derived
   to `isochron.dat`, or the field raises `SourceUnavailableError`.
 - padova/1994 reads the isochrone's own shape: the RGB tip is the
   luminosity maximum preceding the largest peak-to-trough drop of the
-  living post-main-sequence rows, and the AGB starts at the first row
-  of the final run rising 0.5 dex above the post-ignition trough — a
-  threshold calibrated on padova/2000's source-labelled anchors and an
-  extrapolation below log age 7.8, where no labelled Padova archive
-  exists (on the youngest isochrones the luminosity never drops and
-  the giant-branch labels are degenerate). The vocabulary carries no
+  living post-main-sequence rows *whose trough is not redder than its
+  peak* (the helium-ignition descent goes toward equal-or-bluer
+  temperature; the Hertzsprung-gap crossing and blue-loop exits of
+  young isochrones go toward redder temperature and are rejected), and
+  the AGB starts at the first row of the final run rising 0.5 dex above
+  the post-ignition trough — a threshold calibrated on padova/2000's
+  source-labelled anchors and an extrapolation below log age 7.8,
+  where no labelled Padova archive exists. When the best qualifying
+  descent is below 0.1 dex the tip has no luminosity signature
+  (low-metallicity intermediate-mass stars at Z <= 0.001, log age up
+  to 8.4; the most massive stars of the youngest isochrones): the
+  giant rows are then `'unknown'` and a `PhaseMappingWarning` is
+  raised — filter on `phase != 'unknown'`, and read the warning as
+  "not identifiable", never as a stage. The vocabulary carries no
   subgiant or thermally-pulsing stage; Wolf-Rayet rows and the
   post-AGB/white-dwarf tail are classified by their own rules.
 

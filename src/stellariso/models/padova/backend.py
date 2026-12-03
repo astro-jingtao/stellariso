@@ -234,6 +234,7 @@ def _p94_log_surface_gravity(nt: NativeTable) -> np.ndarray:
 _MASS_DROP = 1e-3  # Msun; a current-mass discontinuity of the tables
 _RGB_DROP_LOGF_DEX = 0.3  # RGB->HB drops break the luminosity; AGB->P-AGB do not
 _TO_FALL_DEX = 0.1  # Teff fall off the main sequence that identifies the turnoff
+_RGB_TIP_MIN_DROP_DEX = 0.1  # smallest descent that still identifies the tip
 _AGB_ONSET_RISE_DEX = 0.5  # logL rise above the post-ignition trough that starts the AGB
 _WR_MINI = 10.0  # Msun; stripped cores below this are not Wolf-Rayet stars
 
@@ -248,6 +249,18 @@ def _unresolved_stages(n: int) -> np.ndarray:
         stacklevel=3,
     )
     return np.full(n, "unknown", dtype=object)
+
+
+def _unresolved_rgb_tip() -> None:
+    warnings.warn(
+        "padova/1994 shape rules found no luminosity descent of at least "
+        f"{_RGB_TIP_MIN_DROP_DEX} dex toward equal-or-bluer log(Teff) among "
+        "the giant rows of one isochrone, so the RGB tip (and with it the "
+        "RGB / core-helium-burning / AGB boundaries) is not identifiable; "
+        "the giant rows are classified 'unknown'",
+        PhaseMappingWarning,
+        stacklevel=3,
+    )
 
 
 def _p94_phase(nt: NativeTable) -> np.ndarray:
@@ -266,8 +279,12 @@ def _p94_phase(nt: NativeTable) -> np.ndarray:
     giants = _p94_giant_rows(to, wr, pagb_drop, n)
     if giants.size < 2:
         return _unresolved_stages(n)
-    tip, trough = _p94_rgb_tip_and_trough(log_l, giants)
-    cheb_end = _p94_cheb_end(log_l, giants, tip, trough)
+    tip, trough = _p94_rgb_tip_and_trough(log_l, log_teff, giants)
+    cheb_end = None
+    if tip is None:
+        _unresolved_rgb_tip()
+    else:
+        cheb_end = _p94_cheb_end(log_l, giants, tip, trough)
     wd_start = _p94_wd_start(log_teff, pagb_drop)
     return _p94_stage_array(
         to=to,
@@ -343,23 +360,41 @@ def _p94_giant_rows(to: int, wr: np.ndarray, pagb_drop: int | None, n: int) -> n
     return rows[~wr[rows]]
 
 
-def _p94_rgb_tip_and_trough(log_l: np.ndarray, rows: np.ndarray) -> tuple[int, int]:
-    """RGB tip and post-ignition trough among ``rows``.
+def _p94_rgb_tip_and_trough(
+    log_l: np.ndarray, log_teff: np.ndarray, rows: np.ndarray
+) -> tuple[int | None, int | None]:
+    """RGB tip and post-ignition trough among ``rows``, or (None, None).
 
     The tip is the luminosity maximum preceding the largest peak-to-
-    trough drop: the helium-ignition drop from the RGB tip down to the
-    horizontal branch dwarfs every other feature of the giant branches.
-    Neither the first completed dip nor a running maximum finds it —
-    the subgiant branch carries dips of its own, and in intermediate-
-    mass isochrones the first-ascent maximum is dimmer than the
-    core-burning clump of larger initial mass that follows it. The
-    trough is the minimum after the tip.
+    trough drop whose trough is not redder than its peak: at the
+    helium-ignition descent the star moves from the RGB tip down to the
+    horizontal branch at equal-or-bluer temperature, whereas every
+    competing descent of the giant branches — the Hertzsprung-gap
+    crossing of massive stars, the exit from a blue loop, a subgiant
+    dip — proceeds toward redder log(Teff). Depth alone does not
+    separate them (the gap crossing drops 0.15-0.37 dex, as much as a
+    real intermediate-mass tip), direction does. The trough is the
+    minimum after the tip. None when the best qualifying descent is
+    smaller than _RGB_TIP_MIN_DROP_DEX: the tip of a low-metallicity
+    intermediate-mass star has no luminosity signature (the star leaves
+    it at constant luminosity into a blue loop) and no luminosity-based
+    locator can place it.
     """
     seg = log_l[rows]
-    suffix_min = np.minimum.accumulate(seg[::-1])[::-1]
-    i = int(np.argmax(seg - suffix_min))
-    j = i + int(np.argmin(seg[i:]))
-    return int(rows[i]), int(rows[j])
+    best_drop = -np.inf
+    best_i = best_j = None
+    for a in range(seg.size - 1):
+        later = rows[a + 1 :]
+        ok = later[log_teff[later] >= log_teff[rows[a]]]
+        if ok.size == 0:
+            continue
+        j = ok[np.argmin(log_l[ok])]
+        drop = seg[a] - log_l[j]
+        if drop > best_drop:
+            best_drop, best_i, best_j = drop, int(rows[a]), int(j)
+    if best_i is None or best_drop < _RGB_TIP_MIN_DROP_DEX:
+        return None, None
+    return best_i, best_j
 
 
 def _p94_cheb_end(log_l: np.ndarray, rows: np.ndarray, tip: int, trough: int) -> int | None:
@@ -392,19 +427,27 @@ def _p94_wd_start(log_teff: np.ndarray, pagb_drop: int | None) -> int | None:
 def _p94_stage_array(
     *,
     to: int,
-    tip: int,
+    tip: int | None,
     cheb_end: int | None,
     pagb_drop: int | None,
     wd_start: int | None,
     wr: np.ndarray,
     n: int,
 ) -> np.ndarray:
-    """Assemble the stage array from the located boundaries."""
+    """Assemble the stage array from the located boundaries.
+
+    tip None means the RGB tip was not identifiable: the giant rows carry
+    'unknown' (the main sequence, the Wolf-Rayet rows and the post-AGB /
+    white-dwarf tail are located independently and keep their labels).
+    """
     stages = np.full(n, "main_sequence", dtype=object)
     stages[to + 1 :] = "red_giant_branch"
-    stages[tip + 1 :] = "core_helium_burning"
-    if cheb_end is not None:
-        stages[cheb_end:] = "early_asymptotic_giant_branch"
+    if tip is None:
+        stages[to + 1 :] = "unknown"
+    else:
+        stages[tip + 1 :] = "core_helium_burning"
+        if cheb_end is not None:
+            stages[cheb_end:] = "early_asymptotic_giant_branch"
     if pagb_drop is not None:
         stages[pagb_drop:] = "post_agb"
     if wd_start is not None and wd_start + 1 < n:

@@ -2,6 +2,11 @@
 
 Notable changes, newest first. Format: skill-forge `templates/changelog.md`.
 
+## 2026-12-03
+
+### Changed
+- The padova/1994 RGB tip now requires the largest drop's trough to be not redder than its peak: the helium-ignition descent moves toward equal-or-bluer temperature, whereas the Hertzsprung-gap crossing of massive stars and the exit from a blue loop (which a depth-only largest-drop rule took for the tip on young isochrones, labelling the first ascent core-helium-burning) move toward redder temperature. When the best qualifying descent is below 0.1 dex the tip is reported as not identifiable — the giant rows carry `'unknown'` with a `PhaseMappingWarning` (49 of the 297 published isochrones: Z <= 0.001 up to log age 8.4, every Z at log age <= 7.0); identical to the former rule on every isochrone at log age >= 8.5.
+
 ## 2026-12-02
 
 ### Changed
