@@ -16,9 +16,11 @@ exactly those staged objects against their names, the object rsync itself
 (with ``--size-only``, so that an object already present is skipped and a
 truncated one repaired), and the sync of every version manifest; a
 verification is the dry run alone (by size; on request by checksum,
-which reads every object on both sides), and a restore pulls the objects
-one version references through ``--files-from``, checks each against its
-own name, and puts the tree in place. The sending side keeps only the manifests
+which reads every object on both sides), and a restore pulls the manifest
+and the objects one version references through ``--files-from``, checks
+each against its own name, and puts the tree in place — nothing of the
+database is needed, so any pushed version restores after the loss of the
+whole database. The sending side keeps only the manifests
 under ``<db>/backup/`` and stages one version's objects as hard links into
 the database, so a backup costs no local space beyond the manifest. The
 tool state inside the database (``backup/``, ``export/``, ``.staging``,
@@ -32,7 +34,8 @@ Invariants:
 1. Objects are immutable and true: a push never rewrites an object of the
    right size, never stores one whose staged bytes do not hash to its name
    (a file rewritten since its version was recorded stops the push), and
-   never rewrites a version's manifest.
+   never rewrites a version's manifest — nor publishes the manifest of a
+   kept version whose objects the repository does not hold.
 2. A restore verifies every object against its sha256 before any file is
    put in place, and never writes into a non-empty target.
 3. Every byte of the backup is a verbatim copy of a database file; the
@@ -61,6 +64,7 @@ from stellariso.exceptions import DataIntegrityError
 from stellariso.integrity import sha256_file
 
 __all__ = [
+    "BackupPushReport",
     "BackupVerifyReport",
     "BackupVersion",
     "RestoreReport",
@@ -402,30 +406,58 @@ def create_backup(
 # -- objects ------------------------------------------------------------------------
 
 
+def _object_names(manifest: dict) -> set[str]:
+    """The sha256 names of the objects a manifest references."""
+    return {entry["sha256"] for entry in manifest["files"]}
+
+
 def _stage_objects(
     database: str | Path, manifest: dict, staging: Path, *, log: Callable[[str], None]
-) -> None:
+) -> list[str]:
     """Hard-link every object the version references into ``staging/objects``
-    (a copy where the filesystem refuses the link), so one rsync sends them."""
+    (a copy where the filesystem refuses the link), so one rsync sends them.
+    Returns the paths the version names whose file is no longer in the
+    database: their bytes cannot be staged."""
+    return sorted(_stage_union(database, {0: manifest}, staging, log=log)[1])
+
+
+def _stage_union(
+    database: str | Path, manifests: dict[int, dict], staging: Path, *, log: Callable[[str], None]
+) -> tuple[set[str], list[str]]:
+    """Hard-link every object any of the manifests references into
+    ``staging/objects`` (a copy where the filesystem refuses the link), so
+    one rsync sends them.
+
+    Returns the objects staged and the paths the manifests name whose file
+    is no longer in the database — an object is left out only when no
+    path of any manifest holds its bytes any more.
+    """
     root = Path(database)
     objects = staging / "objects"
     objects.mkdir(parents=True, exist_ok=True)
+    staged: set[str] = set()
+    gone: list[str] = []
     linked = copied = 0
-    seen: set[str] = set()
-    for entry in manifest["files"]:
-        sha = entry["sha256"]
-        if sha in seen:
-            continue
-        seen.add(sha)
-        target = staging / _object_path(sha)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            os.link(root / entry["path"], target)
-            linked += 1
-        except OSError:
-            shutil.copyfile(root / entry["path"], target)
-            copied += 1
+    for manifest in manifests.values():
+        for entry in manifest["files"]:
+            sha = entry["sha256"]
+            if sha in staged:
+                continue
+            source = root / entry["path"]
+            target = staging / _object_path(sha)
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                os.link(source, target)
+                linked += 1
+            except FileNotFoundError:
+                gone.append(entry["path"])
+                continue
+            except OSError:
+                shutil.copyfile(source, target)
+                copied += 1
+            staged.add(sha)
     log(f"staged {linked} object(s) by hard link, {copied} by copy, under {staging}")
+    return staged, sorted(set(gone))
 
 
 def _clean_staging(database: str | Path) -> Path:
@@ -469,38 +501,36 @@ def _object_rsync(
 # -- push ---------------------------------------------------------------------------
 
 
-def _check_pending(
-    manifest: dict,
-    staging: Path,
-    pending: list[str],
-    *,
-    number: int,
-    database: Path,
-    log: Callable[[str], None],
-) -> None:
-    """Hash every object the push is about to send and refuse one whose
-    staged bytes are not what its name says: the objects are links to the
-    database's files as they are now, and a file rewritten since the version
-    was recorded would otherwise be stored under the hash of its former
-    content — an object no restore could ever accept."""
-    if not pending:
-        return
-    first_path: dict[str, str] = {}
-    for entry in manifest["files"]:
-        first_path.setdefault(entry["sha256"], entry["path"])
-    stale = []
-    for name in pending:
-        sha = name.split("/")[-1]
-        if sha256_file(staging / "objects" / name, chunk_size=_CHUNK) != sha:
-            stale.append(first_path[sha])
-    if stale:
-        raise DataIntegrityError(
-            f"version {number} cannot be pushed from {database}: "
-            f"{len(stale)} file(s) it recorded changed since (first: "
-            f"{', '.join(stale[:5])}), so their recorded bytes are no longer in "
-            "this database; push a version from the database state that recorded it"
-        )
-    log(f"checked {len(pending)} object(s) to send against their sha256")
+@dataclass
+class BackupPushReport:
+    """What one push sent, and which locally kept versions it left
+    unpublished or unrestorable in the repository."""
+
+    version: int
+    objects_sent: int = 0
+    unrestorable: list[int] = field(default_factory=list)
+
+    def summary(self) -> str:
+        """A short human summary of the push."""
+        text = f"pushed version {self.version} ({self.objects_sent} object(s) sent)"
+        if self.unrestorable:
+            text += (
+                f"; version(s) {', '.join(map(str, self.unrestorable))} stay unrestorable: "
+                "objects they reference are neither in the repository nor in the database"
+            )
+        return text
+
+
+def _changed_objects(names: list[str], staging: Path) -> list[str]:
+    """The staged objects whose bytes do not hash to their names: the
+    staging holds links to the database's files as they are now, and a
+    file rewritten since its version was recorded is stored under the
+    hash of its former content — an object no restore could accept."""
+    return [
+        name
+        for name in names
+        if sha256_file(staging / "objects" / name, chunk_size=_CHUNK) != name.split("/")[-1]
+    ]
 
 
 def push_backup(
@@ -509,29 +539,38 @@ def push_backup(
     *,
     version: int | None = None,
     log: Callable[[str], None] = print,
-) -> int:
-    """Send one version's objects and every kept manifest to the repository.
+) -> BackupPushReport:
+    """Send the objects of one version and the manifests of every kept
+    version the repository then holds completely.
 
-    Objects already there of the right size are not sent again; one of a
-    different size is re-sent (a truncated object is repaired, since an
-    object's name is its content's hash). Every object that will be sent is
-    hashed first: a file that changed since the version was recorded makes
-    the push fail before anything is written. A version the repository
-    already holds under that number with another manifest — another
-    database's — is refused rather than overwritten. The version number is
-    returned.
+    Every object any kept version references is staged; the dry run names
+    those the repository lacks, and exactly those are hashed against
+    their names before anything is written. For the version pushed, one
+    file changed or removed since it was recorded stops the push (its
+    recorded bytes are no longer in this database). For another kept
+    version such an object is simply not sent, and that version is not
+    made restorable by this push: its manifest is withheld when the
+    repository does not hold it yet, so the repository never lists a
+    version it cannot restore, and the version is reported under
+    ``unrestorable``. Objects already there of the right size are not
+    sent again; one of a different size is re-sent (a truncated object is
+    repaired, since an object's name is its content's hash). A version
+    number the repository already holds with another manifest — another
+    database's — is refused rather than overwritten.
     """
     root = Path(database)
-    number = version if version is not None else latest_version(root)
+    manifests = {n: read_local_manifest(root, n) for n in local_versions(root)}
+    number = version if version is not None else max(manifests, default=None)
     if number is None:
         raise FileNotFoundError(f"{root} keeps no backup version; create one first")
-    manifest = read_local_manifest(root, number)
+    if number not in manifests:
+        raise FileNotFoundError(f"{root} keeps no version {number}")
     dest = _destination(destination)
     # never rewrite a manifest the repository already holds
-    if (
-        number in remote_versions(dest, log=log)
-        and remote_manifests(dest, [number], log=lambda _: None)[number] != manifest
-    ):
+    held = [n for n in manifests if n in remote_versions(dest, log=log)]
+    in_repository = remote_manifests(dest, held, log=lambda _: None)
+    foreign = [n for n in held if in_repository[n] != manifests[n]]
+    if number in foreign:
         raise FileExistsError(
             f"version {number} in {destination} is another database's (its manifest "
             "differs); record this version with --destination so its number continues "
@@ -539,25 +578,70 @@ def push_backup(
         )
     staging = _clean_staging(root)
     try:
-        _stage_objects(root, manifest, staging, log=log)
+        staged, _ = _stage_union(root, manifests, staging, log=log)
         pending = [
             line.split()[-1] for line in _object_rsync(staging, destination, dry_run=True, log=log)
         ]
-        _check_pending(manifest, staging, pending, number=number, database=root, log=log)
+        changed = _changed_objects(pending, staging)
+        log(f"checked {len(pending)} object(s) to send against their sha256")
+        lost = {sha for sha in _object_names(manifests[number]) if sha not in staged}
+        lost.update(name.split("/")[-1] for name in changed)
+        if lost:
+            paths = [e["path"] for e in manifests[number]["files"] if e["sha256"] in lost]
+            raise DataIntegrityError(
+                f"version {number} cannot be pushed from {root}: "
+                f"{len(lost)} file(s) it recorded changed or were removed since (first: "
+                f"{', '.join(paths[:5])}), so their recorded bytes are no longer in "
+                "this database; push a version from the database state that recorded it"
+            )
+        # the staging of another version may link a rewritten file: never
+        # send bytes that are not what their object name says
+        for name in changed:
+            (staging / "objects" / name).unlink()
         _object_rsync(staging, destination, dry_run=False, log=log)
+        # an object no file holds any more, or whose staged bytes are not
+        # its name's, is in no version's reach after this push
+        unavailable = set().union(*(_object_names(m) for m in manifests.values())) - staged
+        unavailable.update(name.split("/")[-1] for name in changed)
+        unrestorable = sorted(n for n, m in manifests.items() if _object_names(m) & unavailable)
+        # a number the repository holds with another database's manifest is
+        # never written over: that kept version stays unpublished here
+        complete = [n for n in manifests if n not in unrestorable and n not in foreign]
+        listing = staging / "manifests.txt"
+        listing.write_text(
+            "".join(f"{_version_name(n)}/manifest.json\n" for n in complete), encoding="utf-8"
+        )
+        _run(
+            [
+                _rsync(),
+                "-a",
+                f"--files-from={listing}",
+                f"{_versions_root(root)}/",
+                f"{dest}versions/",
+            ],
+            log=log,
+        )
     finally:
         shutil.rmtree(staging, ignore_errors=True)
-    _run(
-        [
-            _rsync(),
-            "-a",
-            f"{_versions_root(root)}/",
-            f"{_destination(destination)}versions/",
-        ],
-        log=log,
+    for n in unrestorable:
+        log(
+            f"NOTICE version {n} is kept locally but cannot be made restorable from this "
+            f"database: objects it references are neither in {destination} nor in {root} "
+            "(their files changed or were removed since it was recorded); its manifest "
+            + ("stays in the repository from an earlier push" if n in held else "was not sent")
+        )
+    for n in foreign:
+        log(
+            f"NOTICE version {n} is kept locally but the repository holds that number with "
+            "another database's manifest; it was not sent"
+        )
+    report = BackupPushReport(
+        version=number,
+        objects_sent=len(pending) - len(changed),
+        unrestorable=sorted([*unrestorable, *foreign]),
     )
-    log(f"pushed version {number} to {destination}")
-    return number
+    log(report.summary())
+    return report
 
 
 # -- verify -------------------------------------------------------------------------
@@ -638,8 +722,8 @@ def verify_backup(
     report.manifest_present = number in remote_versions(destination, log=log)
     staging = _clean_staging(root)
     try:
-        _stage_objects(root, manifest, staging, log=log)
-        report.objects = len({f["sha256"] for f in manifest["files"]})
+        report.changed_locally += _stage_objects(root, manifest, staging, log=log)
+        report.objects = len(_object_names(manifest))
         lines = _object_rsync(staging, destination, dry_run=True, log=log, checksum=checksum)
         for line in lines:
             flags, name = line.split(maxsplit=1)
@@ -698,12 +782,21 @@ def restore_backup(
     then are files put in place — moved out of the pull cache beside the
     tree (one copy of the bytes), or copied when ``keep_cache`` keeps the
     cache (then under ``<target>/.restore-cache``) for a later restore.
-    The tree is built in a staging directory beside the target and renamed
-    into place at the end, so a failed restore leaves no target behind.
-    The target must be empty or absent.
+    Everything comes from the repository — the manifest included — so
+    nothing of the database is needed: after the loss of the whole
+    database any version it pushed still restores this way. The tree is
+    built in a staging directory beside the target and renamed into
+    place at the end, so a failed restore leaves no target behind; it
+    keeps the version's manifest under ``<target>/backup/versions/``,
+    so the restored database is that version for the tools (``verify``
+    checks it against the repository, a later ``create`` counts its
+    changes against it). The target must be empty or absent.
     """
     dest = _destination(destination)
-    number = version if version is not None else (max(remote_versions(dest, log=log), default=0))
+    held = remote_versions(dest, log=log)
+    if version is not None and version not in held:
+        raise FileNotFoundError(f"{destination} holds no version {version} (it holds {held})")
+    number = version if version is not None else max(held, default=0)
     if number == 0:
         raise FileNotFoundError(f"{destination} holds no version")
     root = Path(target)
@@ -732,8 +825,9 @@ def restore_backup(
 def _restore_into(
     dest: str, number: int, root: Path, *, keep_cache: bool, log: Callable[[str], None]
 ) -> RestoreReport:
-    """Pull one version's manifest and objects under ``root``, verify, and
-    put the files in place; ``root/.restore-cache`` is the pull cache."""
+    """Pull one version's manifest and objects under ``root``, verify, put
+    the files in place and keep the version's manifest under
+    ``root/backup/versions/``; ``root/.restore-cache`` is the pull cache."""
     cache = root / ".restore-cache"
     cache.mkdir()
     _run(
@@ -750,10 +844,13 @@ def _restore_into(
     objects = sorted({sha for sha, _, _ in files})
     listing = cache / "objects.txt"
     listing.write_text("".join(f"{_object_rel(sha)}\n" for sha in objects), encoding="utf-8")
-    _run(
-        [_rsync(), "-a", f"--files-from={listing}", f"{dest}objects/", f"{cache / 'objects'}/"],
-        log=log,
-    )
+    # a partial transfer (exit 23) is an object the repository lacks: the
+    # hash loop below names it, and nothing has landed yet
+    pull = [_rsync(), "-a", f"--files-from={listing}", f"{dest}objects/", f"{cache / 'objects'}/"]
+    log(" ".join(pull))
+    result = subprocess.run(pull, check=False, capture_output=True, text=True)
+    if result.returncode not in (0, 23):
+        raise RuntimeError(f"rsync failed ({result.returncode}): {result.stderr.strip()}")
 
     bad = []
     for sha in objects:
@@ -783,6 +880,12 @@ def _restore_into(
             report.moved += 1
         report.files += 1
         report.bytes += size
+    # the restored database is that version for the tools: its manifest is
+    # kept where a recording would have written it (tool state, never part
+    # of a version)
+    kept = _versions_root(root) / _version_name(number)
+    kept.mkdir(parents=True)
+    shutil.copyfile(cache / _version_name(number) / "manifest.json", kept / "manifest.json")
     if not keep_cache:
         shutil.rmtree(cache)
     return report

@@ -92,6 +92,12 @@ def _backed_up(database: Path) -> dict[str, str]:
     }
 
 
+def _restored(target: Path) -> dict[str, str]:
+    """The data files of a restored tree — the version manifest it keeps
+    under `backup/` is tool state, like the one a recording writes."""
+    return {path: sha for path, sha in _tree(target).items() if not path.startswith("backup/")}
+
+
 class TestCreate:
     def test_every_file_hashed_and_tool_state_excluded(self, database):
         version = create_backup(database, log=lambda _: None)
@@ -294,7 +300,8 @@ class TestPushAndVerify:
         create_backup(database, log=lambda _: None)
         _write(database / "new.txt", b"new")
         second = create_backup(database, log=lambda _: None)
-        assert push_backup(database, repository, version=second.number, log=lambda _: None) == 2
+        report = push_backup(database, repository, version=second.number, log=lambda _: None)
+        assert (report.version, report.objects_sent, report.unrestorable) == (2, 6, [])
         repo = Path(repository)
         objects = [p for p in (repo / "objects").rglob("*") if p.is_file()]
         assert len(objects) == 6  # 5 of version 1 + new.txt
@@ -360,6 +367,34 @@ class TestPushAndVerify:
         assert remote_versions(repository, log=lambda *_: None) == []
         assert not (database / "backup" / ".staging").exists()
 
+    def test_push_refuses_a_version_whose_file_was_removed_since(self, database, repository):
+        create_backup(database, log=lambda _: None)
+        (database / "README.md").unlink()
+        with pytest.raises(DataIntegrityError, match=r"README\.md.*removed|removed.*README"):
+            push_backup(database, repository, log=lambda _: None)
+        assert not (Path(repository) / "objects").exists()
+        # a verification of that version cannot judge the object either
+        report = verify_backup(database, repository, log=lambda _: None)
+        assert not report.ok
+        assert report.changed_locally == ["README.md"]
+
+    def test_a_later_push_publishes_an_earlier_version_whose_bytes_came_back(
+        self, database, repository, tmp_path
+    ):
+        content = (database / "README.md").read_bytes()
+        create_backup(database, log=lambda _: None)  # v1
+        expected = _backed_up(database)
+        (database / "README.md").unlink()
+        create_backup(database, log=lambda _: None)  # v2
+        _write(database / "notes" / "readme-copy", content)  # the same bytes, a new name
+        create_backup(database, log=lambda _: None)  # v3
+        report = push_backup(database, repository, log=lambda _: None)  # the first push
+        assert report.unrestorable == []
+        assert remote_versions(repository, log=lambda _: None) == [1, 2, 3]
+        target = tmp_path / "restored-v1"
+        restore_backup(repository, target, version=1, log=lambda _: None)
+        assert _restored(target) == expected
+
     def test_push_repairs_a_truncated_object(self, database, repository):
         version = create_backup(database, log=lambda _: None)
         push_backup(database, repository, log=lambda _: None)
@@ -409,10 +444,16 @@ class TestPushAndVerify:
         assert remote_manifests(repository, [1], log=lambda *_: None)[1] == read_local_manifest(
             database, 1
         )
-        # recorded with the repository in view, its number continues the sequence
+        # recorded with the repository in view, its number continues the sequence;
+        # the colliding local version 1 of `other` stays unpublished, the first
+        # database's manifest untouched
         assert create_backup(other, destination=repository, log=lambda *_: None).number == 2
-        push_backup(other, repository, log=lambda *_: None)
+        report = push_backup(other, repository, log=lambda *_: None)
+        assert (report.version, report.unrestorable) == (2, [1])
         assert remote_versions(repository, log=lambda *_: None) == [1, 2]
+        assert remote_manifests(repository, [1], log=lambda *_: None)[1] == read_local_manifest(
+            database, 1
+        )
 
 
 class TestRestore:
@@ -428,8 +469,68 @@ class TestRestore:
         assert report.files == 7
         assert report.moved == 6
         assert report.copied == 1
-        assert _tree(target) == expected
+        assert _restored(target) == expected
         assert not (target / ".restore-cache").exists()
+
+    def test_every_version_restores_after_the_whole_database_is_gone(
+        self, database, repository, tmp_path, capsys
+    ):
+        create_backup(database, log=lambda _: None)
+        push_backup(database, repository, log=lambda _: None)
+        first = _backed_up(database)
+        _write(database / "padova" / "1994" / "vizier_tables" / "table2.gz", b"second table")
+        (database / "README.md").unlink()
+        create_backup(database, log=lambda _: None)
+        push_backup(database, repository, log=lambda _: None)
+        second = _backed_up(database)
+        shutil.rmtree(database)  # the database is gone, local manifests included
+
+        assert main(["list", "--destination", repository]) == 0  # the repository answers alone
+        assert "2 version(s)" in capsys.readouterr().out
+        for number, expected in ((1, first), (2, second)):
+            target = tmp_path / f"restored-{number}"
+            report = restore_backup(repository, target, version=number, log=lambda _: None)
+            assert report.files == len(expected)
+            assert _restored(target) == expected
+            # the restored tree is that version for the tools: it keeps the
+            # manifest the repository holds, and verifies against it
+            assert local_versions(target) == [number]
+            assert (
+                read_local_manifest(target, number)
+                == remote_manifests(repository, [number], log=lambda _: None)[number]
+            )
+            assert verify_backup(target, repository, log=lambda _: None).ok
+        assert (
+            main(["restore", "--destination", repository, "--target", str(tmp_path / "newest")])
+            == 0
+        )
+        assert _restored(tmp_path / "newest") == second  # without --version: the newest
+        assert local_versions(tmp_path / "newest") == [2]
+
+    def test_a_push_never_publishes_a_version_it_cannot_restore(self, database, repository, capsys):
+        """Objects of a kept version that no later version shares are sent
+        by that version's own push, or not at all: a file removed since is
+        gone, so its version is not published — the repository never lists
+        a version it cannot restore."""
+        create_backup(database, log=lambda _: None)
+        (database / "README.md").unlink()
+        create_backup(database, log=lambda _: None)
+        expected = _backed_up(database)
+        assert main(["push", str(database), "--destination", repository]) == 1
+        out = capsys.readouterr().out
+        assert "NOTICE version 1 is kept locally" in out
+        assert "was not sent" in out
+        assert remote_versions(repository, log=lambda _: None) == [2]
+        assert local_versions(database) == [1, 2]  # kept locally, published never
+        assert remote_manifests(repository, [], log=lambda _: None) == {}
+        target = Path(repository) / "nowhere-version-1"
+        with pytest.raises(FileNotFoundError, match=r"holds no version 1"):
+            restore_backup(repository, target, version=1, log=lambda _: None)
+        # what is published restores after the loss of the database
+        shutil.rmtree(database)
+        restored = Path(repository).parent / "restored"
+        restore_backup(repository, restored, log=lambda _: None)
+        assert _restored(restored) == expected
 
     def test_restores_the_newest_version_by_default_and_refuses_a_non_empty_target(
         self, database, repository, tmp_path
@@ -481,7 +582,7 @@ class TestRestore:
         target = tmp_path / "restored"
         (tmp_path / ".restored.restoring" / "padova").mkdir(parents=True)  # a leftover
         restore_backup(repository, target, log=lambda *_: None)
-        assert _tree(target) == _backed_up(database)
+        assert _restored(target) == _backed_up(database)
 
     def test_a_manifest_naming_a_path_outside_the_tree_is_refused(
         self, database, repository, tmp_path
@@ -515,7 +616,7 @@ class TestTool:
         assert main(["verify", str(database), "--destination", destination]) == 0
         target = tmp_path / "restored"
         assert main(["restore", "--destination", destination, "--target", str(target)]) == 0
-        assert _tree(target) == _backed_up(database)
+        assert _restored(target) == _backed_up(database)
         listing = main(["list", "--destination", destination])
         assert listing == 0
 
@@ -524,7 +625,7 @@ class TestTool:
         assert main(["verify", str(database), "--destination", repository]) == 0
         target = tmp_path / "restored"
         assert main(["restore", "--destination", repository, "--target", str(target)]) == 0
-        assert _tree(target) == _backed_up(database)
+        assert _restored(target) == _backed_up(database)
         out = capsys.readouterr().out
         assert "restored version 1" in out
         assert main(["list", str(database), "--destination", repository]) == 0

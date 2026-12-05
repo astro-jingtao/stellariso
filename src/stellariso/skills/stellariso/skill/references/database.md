@@ -136,6 +136,16 @@ restore_backup("user@host:/path/backups/stellariso/", "restored-db", version=2)
 - A push hashes every object it is about to send: a file rewritten
   since its version was recorded stops the push (push that version from
   the database state that recorded it).
+- The repository never lists a version it cannot restore: a push syncs
+  the manifests of the kept versions whose objects the repository then
+  holds completely, and reports (NOTICE, exit status 1) a kept version
+  whose files changed or were removed before it was ever pushed.
+- A restore reads the manifest from the repository and needs nothing of
+  the database: after the loss of the whole database every listed
+  version restores (`--version`; the newest without it). The restored
+  tree keeps that version's manifest under `<target>/backup/versions/`.
+- `push_backup` returns a `BackupPushReport` (`version`, `objects_sent`,
+  `unrestorable`).
 
 The export/rsync/verify machinery (`tools/database/db_transfer.py` — export
 plans with per-file checksums, an assembled rsync command, receiving-

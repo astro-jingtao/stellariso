@@ -17,7 +17,9 @@ Subcommands:
 - ``create <db> [--destination ...] [--dry-run]`` — record a version only
   (``--destination`` is consulted for the version number only).
 - ``push <db> --destination ... [--version N]`` — send a version's objects
-  (only those not already there) and every kept manifest.
+  (only those not already there) and the manifests of the kept versions the
+  repository then holds completely; a kept version that stays unrestorable
+  is reported (NOTICE) and makes the exit status 1.
 - ``list [<db>] [--destination ...]`` — the versions kept locally and in the
   repository.
 - ``verify <db> --destination ... [--version N] [--checksum]`` — check the
@@ -26,7 +28,9 @@ Subcommands:
   restore always checks content).
 - ``restore --destination ... --target <dir> [--version N] [--keep-cache]``
   — rebuild a version's tree from the repository into an empty directory,
-  hashing every object against its name first.
+  hashing every object against its name first; nothing of the database is
+  needed, and the restored tree keeps the version's manifest under
+  ``backup/``.
 """
 
 from __future__ import annotations
@@ -55,13 +59,14 @@ def _cmd_backup(args: argparse.Namespace) -> int:
     )
     print(("planned " if args.dry_run else "") + version.summary())
     if args.destination is not None and not args.dry_run:
-        push_backup(args.database, args.destination, version=version.number)
+        report = push_backup(args.database, args.destination, version=version.number)
+        return 0 if not report.unrestorable else 1
     return 0
 
 
 def _cmd_push(args: argparse.Namespace) -> int:
-    push_backup(args.database, args.destination, version=args.version)
-    return 0
+    report = push_backup(args.database, args.destination, version=args.version)
+    return 0 if not report.unrestorable else 1
 
 
 def _cmd_list(args: argparse.Namespace) -> int:
