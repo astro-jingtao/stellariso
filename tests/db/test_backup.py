@@ -92,6 +92,10 @@ def _backed_up(database: Path) -> dict[str, str]:
     }
 
 
+def _object_count(repo: Path) -> int:
+    return len([p for p in (Path(repo) / "objects").rglob("*") if p.is_file()])
+
+
 def _restored(target: Path) -> dict[str, str]:
     """The data files of a restored tree — the version manifest it keeps
     under `backup/` is tool state, like the one a recording writes."""
@@ -613,12 +617,38 @@ class TestTool:
         monkeypatch.setenv("RSYNC_RSH", str(shell))
         destination = f"othermachine:{repo}/"
         assert main(["backup", str(database), "--destination", destination]) == 0
-        assert main(["verify", str(database), "--destination", destination]) == 0
+        report = verify_backup(database, destination, log=lambda *_: None)
+        assert report.ok
+        assert report.objects == 5  # six files, two of one content
+        assert _object_count(repo) == 5  # the dry run named them, the push sent them
+        # the itemized lines of a remote receiver ("<f...") are read: an object
+        # deleted and one truncated on the far side are reported, not assumed
+        objects = sorted(p for p in (repo / "objects").rglob("*") if p.is_file())
+        objects[0].unlink()
+        objects[1].write_bytes(objects[1].read_bytes()[:-1])
+        report = verify_backup(database, destination, log=lambda *_: None)
+        assert not report.ok
+        assert report.missing == [objects[0].relative_to(repo / "objects").as_posix()]
+        assert report.size_mismatches == [objects[1].relative_to(repo / "objects").as_posix()]
+        assert main(["verify", str(database), "--destination", destination]) == 1
+        report = push_backup(database, destination, log=lambda *_: None)
+        assert report.objects_sent == 2  # the deleted one, and the truncated one again
+        assert report.unrestorable == []
+        assert verify_backup(database, destination, log=lambda *_: None).ok
+        assert main(["verify", "--checksum", str(database), "--destination", destination]) == 0
         target = tmp_path / "restored"
         assert main(["restore", "--destination", destination, "--target", str(target)]) == 0
         assert _restored(target) == _backed_up(database)
         listing = main(["list", "--destination", destination])
         assert listing == 0
+
+    def test_create_consults_the_destination_but_never_pushes(self, database, repository, capsys):
+        assert main(["create", str(database), "--destination", repository]) == 0
+        assert "version 1" in capsys.readouterr().out
+        assert remote_versions(repository, log=lambda *_: None) == []
+        assert not (Path(repository) / "objects").exists()
+        assert main(["create", str(database), "--destination", repository, "--no-cache"]) == 0
+        assert remote_versions(repository, log=lambda *_: None) == []  # still nothing sent
 
     def test_backup_verify_restore_through_the_cli(self, database, repository, tmp_path, capsys):
         assert main(["backup", str(database), "--destination", repository]) == 0

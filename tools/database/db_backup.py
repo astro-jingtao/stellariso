@@ -64,6 +64,17 @@ def _cmd_backup(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_create(args: argparse.Namespace) -> int:
+    version = create_backup(
+        args.database,
+        destination=args.destination,
+        dry_run=args.dry_run,
+        cache=not args.no_cache,
+    )
+    print(("planned " if args.dry_run else "") + version.summary())
+    return 0
+
+
 def _cmd_push(args: argparse.Namespace) -> int:
     report = push_backup(args.database, args.destination, version=args.version)
     return 0 if not report.unrestorable else 1
@@ -137,6 +148,7 @@ def main(argv: list[str] | None = None) -> int:
 
     create = sub.add_parser("create", help="record a version under <db>/backup/")
     recording_args(create)
+    create.set_defaults(func=_cmd_create)  # --destination is for the version number only
 
     push = sub.add_parser("push", help="send a version's objects and the manifests")
     database_arg(push)

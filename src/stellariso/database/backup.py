@@ -479,7 +479,10 @@ def _object_rsync(
     """The object rsync: a real push (progress shown) or a dry run whose
     itemized output names every object missing or of a different size —
     or, with ``checksum``, of different content (rsync then compares
-    whole-file checksums, which reads every object on both sides)."""
+    whole-file checksums, which reads every object on both sides).
+
+    The itemized lines are the receiver's: ``<f...`` when the repository
+    is a remote destination, ``>f...`` when it is a local directory."""
     command = [
         _rsync(),
         "-a",
@@ -495,7 +498,7 @@ def _object_rsync(
     result = subprocess.run(command, check=False, capture_output=True, text=True)
     if result.returncode != 0:
         raise RuntimeError(f"rsync failed ({result.returncode}): {result.stderr.strip()}")
-    return [line for line in result.stdout.splitlines() if line.startswith(">f")]
+    return [line for line in result.stdout.splitlines() if line[:1] in "<>" and line[1:2] == "f"]
 
 
 # -- push ---------------------------------------------------------------------------
