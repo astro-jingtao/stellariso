@@ -486,6 +486,7 @@ def _object_rsync(
     command = [
         _rsync(),
         "-a",
+        "-W",  # an object is an immutable whole file: no delta ever applies
         *(["-c"] if checksum else ["--size-only"]),
         *(["-n", "-i"] if dry_run else ["--info=progress2"]),
         f"{staging / 'objects'}/",
