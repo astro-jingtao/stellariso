@@ -106,7 +106,8 @@ from stellariso.database.backup import (
     list_backups,
 )
 
-version = create_backup(db)  # every file hashed; <db>/backup/versions/vNNNNNNN/manifest.json
+version = create_backup(db)  # every file hashed through the quick-signature cache
+                               # (cache=False reads all); <db>/backup/versions/vNNNNNNN/manifest.json
 push_backup(db, "user@host:/path/backups/stellariso/")  # sends only what the repository lacks
 restore_backup("user@host:/path/backups/stellariso/", "restored-db", version=2)
 ```
@@ -128,6 +129,11 @@ restore_backup("user@host:/path/backups/stellariso/", "restored-db", version=2)
   fault. A restore hashes every object it pulls before anything lands, builds
   the tree beside the target, and renames it into place — the target
   appears complete or not at all, and must be empty or absent.
+- Recording a version hashes through the database's quick-signature
+  cache, the same entry a scan uses: an unchanged file costs one `stat`,
+  a changed one is read and recorded for the next scan. The manifest's
+  `hashing` says which mode produced its digests (`quick-signature cache`
+  or `full read`); `--no-cache` / `cache=False` reads every file.
 - A push hashes every object it is about to send: a file rewritten
   since its version was recorded stops the push (push that version from
   the database state that recorded it).

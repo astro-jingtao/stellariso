@@ -8,6 +8,7 @@ Notable changes, newest first. Format: skill-forge `templates/changelog.md`.
 - `db_backup.py verify --checksum` (and `verify_backup(..., checksum=True)`): the verification compares whole-file checksums instead of sizes, so an object the repository holds with other bytes than its recorded sha256 is reported; it reads every object of the version on both sides, and an object whose local file changed since the version was recorded is listed as not judgeable rather than charged to the repository. The default verification is unchanged (presence and size).
 
 ### Changed
+- Recording a backup version (`create`/`backup`, `create_backup`) hashes every file through the database's quick-signature cache, the same entry a scan uses: an unchanged file's sha256 is served with one stat and a changed file is read and recorded for the next scan. The manifest's `hashing` field states the mode (`quick-signature cache` or `full read`); `--no-cache` / `cache=False` reads every file, and a dry run never writes the cache file.
 - A backup version leaves out the logs a run writes directly under the database root (`*.log`, `*.err`, `*.out`) beside the tools' own state; every other file of the root — a build script, a CA bundle — is still part of the version, and nothing inside the product directories is ever left out.
 
 ## 2026-12-03

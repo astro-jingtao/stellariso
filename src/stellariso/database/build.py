@@ -47,7 +47,7 @@ from stellariso.database.design import (
 from stellariso.database.inventory import write_inventory
 from stellariso.database.manifest import read_manifest, strip_legacy, write_manifest
 from stellariso.database.scan import ProductScan, scan_database
-from stellariso.database.signature_cache import SignatureCache
+from stellariso.database.signature_cache import SignatureCache, active_cache
 
 __all__ = ["build_database"]
 
@@ -160,20 +160,6 @@ def _complete_product(
     write_manifest(directory / "MANIFEST.json", payload)
 
 
-def _scan_cache(
-    root: Path, cache: bool | SignatureCache, *, writable: bool
-) -> SignatureCache | None:
-    """The cache one build mode scans with: ``True`` — the root's own
-    cache, writable or not (a dry-run must touch nothing); ``False`` —
-    none (every check a full read); an instance — as given, the
-    caller's writability ruling."""
-    if cache is True:
-        return SignatureCache(root, writable=writable)
-    if cache is False or cache is None:
-        return None
-    return cache
-
-
 def _dry_run(
     root: Path,
     families: list[str],
@@ -268,11 +254,12 @@ def build_database(
     families = _family_order(list(models) if models is not None else list(adapter_families()))
 
     if dry_run:
-        _dry_run(root, families, log, cache=_scan_cache(root, cache, writable=False))
+        active, _ = active_cache(root, cache, writable=False)
+        _dry_run(root, families, log, cache=active)
         return None
 
     root.mkdir(parents=True, exist_ok=True)
-    scan_cache = _scan_cache(root, cache, writable=True)
+    scan_cache, _own = active_cache(root, cache, writable=True)
     report = scan_database(root, families=families, cache=scan_cache)
 
     for family in families:

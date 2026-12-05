@@ -10,8 +10,10 @@ only the manifests under ``<db>/backup/``.
 
 Subcommands:
 
-- ``backup <db> [--destination user@host:/path/repo/] [--dry-run]`` — record
-  a version (every file hashed) and, with ``--destination``, push it.
+- ``backup <db> [--destination user@host:/path/repo/] [--dry-run] [--no-cache]``
+  — record a version (every file hashed, through the database's
+  quick-signature cache unless ``--no-cache``) and, with ``--destination``,
+  push it.
 - ``create <db> [--destination ...] [--dry-run]`` — record a version only
   (``--destination`` is consulted for the version number only).
 - ``push <db> --destination ... [--version N]`` — send a version's objects
@@ -45,7 +47,12 @@ from stellariso.exceptions import DataIntegrityError
 
 
 def _cmd_backup(args: argparse.Namespace) -> int:
-    version = create_backup(args.database, destination=args.destination, dry_run=args.dry_run)
+    version = create_backup(
+        args.database,
+        destination=args.destination,
+        dry_run=args.dry_run,
+        cache=not args.no_cache,
+    )
     print(("planned " if args.dry_run else "") + version.summary())
     if args.destination is not None and not args.dry_run:
         push_backup(args.database, args.destination, version=version.number)
@@ -106,19 +113,25 @@ def main(argv: list[str] | None = None) -> int:
     def version_arg(p: argparse.ArgumentParser) -> None:
         p.add_argument("--version", type=int, default=None, help="default: the newest")
 
+    def recording_args(p: argparse.ArgumentParser) -> None:
+        database_arg(p)
+        destination_arg(p, required=False)
+        p.add_argument(
+            "--dry-run", action="store_true", help="report the version, write and send nothing"
+        )
+        p.add_argument(
+            "--no-cache",
+            action="store_true",
+            help="bypass the database's quick-signature cache: every file is read and hashed "
+            "(the default serves an unchanged file's sha256 from the cache, as a scan does)",
+        )
+        p.set_defaults(func=_cmd_backup)
+
     backup = sub.add_parser("backup", help="record a version and push it")
-    database_arg(backup)
-    destination_arg(backup, required=False)
-    backup.add_argument(
-        "--dry-run", action="store_true", help="report the version, write and send nothing"
-    )
-    backup.set_defaults(func=_cmd_backup)
+    recording_args(backup)
 
     create = sub.add_parser("create", help="record a version under <db>/backup/")
-    database_arg(create)
-    destination_arg(create, required=False)
-    create.add_argument("--dry-run", action="store_true")
-    create.set_defaults(func=_cmd_backup)
+    recording_args(create)
 
     push = sub.add_parser("push", help="send a version's objects and the manifests")
     database_arg(push)

@@ -35,7 +35,7 @@ from stellariso.database.manifest import (
     read_manifest,
     utc_now_iso,
 )
-from stellariso.database.signature_cache import SignatureCache
+from stellariso.database.signature_cache import SignatureCache, active_cache
 
 __all__ = [
     "DatabaseReport",
@@ -225,20 +225,6 @@ def _read_product_manifest(directory: Path) -> tuple[dict, str | None]:
         return {}, f"MANIFEST.json unreadable ({exc})"
 
 
-def _active_cache(
-    root: Path, cache: bool | SignatureCache
-) -> tuple[SignatureCache | None, SignatureCache | None]:
-    """(the cache the scan classifies with, the cache it saves) — the
-    same object when the scan owns it (``True`` built it writable),
-    ``None`` to save when a caller's instance was given or bypassed."""
-    if cache is True:
-        own = SignatureCache(root)
-        return own, own
-    if cache is False or cache is None:
-        return None, None
-    return cache, None
-
-
 def _scan_product(
     root: Path,
     adapter: FamilyAdapter,
@@ -288,7 +274,7 @@ def scan_database(
     for scans that must write nothing).
     """
     root = Path(database)
-    active_cache, own_cache = _active_cache(root, cache)
+    active, own_cache = active_cache(root, cache)
     report = DatabaseReport(database=root, generated_at=utc_now_iso())
     for family in families if families is not None else adapter_families():
         adapter = adapter_for(family)
@@ -331,11 +317,11 @@ def scan_database(
                 adapter,
                 entry[0] if entry else design,
                 entry[1] if entry else None,
-                cache=active_cache,
+                cache=active,
             )
         for key, (design, directory) in sorted(located.items()):
             if key not in products:
-                products[key] = _scan_product(root, adapter, design, directory, cache=active_cache)
+                products[key] = _scan_product(root, adapter, design, directory, cache=active)
 
         report.families[family] = FamilyScan(
             family=family,

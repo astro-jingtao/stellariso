@@ -56,6 +56,7 @@ import tempfile
 
 from stellariso._version import __version__
 from stellariso.database.manifest import utc_now_iso
+from stellariso.database.signature_cache import SIGNATURE_CACHE_NAME, SignatureCache, active_cache
 from stellariso.exceptions import DataIntegrityError
 from stellariso.integrity import sha256_file
 
@@ -79,7 +80,7 @@ _SHA256 = re.compile(r"[0-9a-f]{64}")
 #: the database root — tool state, never data
 _EXCLUDED_TOP = ("backup", "export", ".staging", ".restore-cache")
 #: a cache the first scan regenerates
-_EXCLUDED_FILES = ("signature_cache.json",)
+_EXCLUDED_FILES = (SIGNATURE_CACHE_NAME,)
 #: a redirected output stream of a run, directly under the root: it helps
 #: no reproduction. Anchored to the root on purpose — a product file is
 #: never left out whatever its name
@@ -263,7 +264,7 @@ class BackupVersion:
         line = (
             f"version {self.number} of {m['source']['database']}: "
             f"{m['totals']['files']} files, {m['totals']['bytes']:,} bytes, "
-            f"{m['totals']['objects']} objects"
+            f"{m['totals']['objects']} objects, hashed by {m['hashing']}"
         )
         changes = m.get("changes")
         if changes is None:
@@ -275,8 +276,11 @@ class BackupVersion:
         )
 
 
-def _scan(root: Path, *, log: Callable[[str], None]) -> tuple[list[dict], list[str], int]:
-    """Every backed-up file with its sha256; the skipped entries; bytes read."""
+def _scan(
+    root: Path, *, cache: SignatureCache | None, log: Callable[[str], None]
+) -> tuple[list[dict], list[str], int]:
+    """Every backed-up file with its sha256 — through ``cache`` when one
+    is given, by a full read otherwise; the skipped entries; bytes seen."""
     files: list[dict] = []
     skipped: list[str] = []
     total = 0
@@ -296,13 +300,8 @@ def _scan(root: Path, *, log: Callable[[str], None]) -> tuple[list[dict], list[s
             skipped.append(f"{rel.as_posix()} (log)")
             continue
         size = path.stat().st_size
-        files.append(
-            {
-                "path": rel.as_posix(),
-                "size_bytes": size,
-                "sha256": sha256_file(path, chunk_size=_CHUNK),
-            }
-        )
+        digest = cache.sha256(path) if cache is not None else sha256_file(path, chunk_size=_CHUNK)
+        files.append({"path": rel.as_posix(), "size_bytes": size, "sha256": digest})
         total += size
     log(f"hashed {len(files)} files, {total:,} bytes, under {root}")
     return files, skipped, total
@@ -333,10 +332,20 @@ def create_backup(
     *,
     destination: str | None = None,
     dry_run: bool = False,
+    cache: bool | SignatureCache = True,
     log: Callable[[str], None] = print,
 ) -> BackupVersion:
     """Record one version: hash every file, write its manifest under
     ``<db>/backup/versions/``, and (unless ``dry_run``) nothing else.
+
+    The hashing goes through the same entry every scan of the database
+    uses: ``cache=True`` (the default) serves each file's sha256 from the
+    database's quick-signature cache
+    (:mod:`stellariso.database.signature_cache`) — one ``stat`` for a file
+    unchanged since it was last hashed, a full read otherwise — and
+    records what it computes for the next scan; the manifest states under
+    ``hashing`` which mode produced its digests. ``cache=False`` reads
+    every file. A dry run never writes the cache file.
 
     The version number is one past the newest manifest held locally and,
     when ``destination`` is given, in the repository (checked for
@@ -347,7 +356,8 @@ def create_backup(
     if not root.is_dir():
         raise NotADirectoryError(f"{root} is not a database directory")
     remote = remote_versions(destination, log=log) if destination is not None else []
-    files, skipped, total = _scan(root, log=log)
+    active, own = active_cache(root, cache, writable=not dry_run)
+    files, skipped, total = _scan(root, cache=active, log=log)
     parent_number = latest_version(root)
     parent = read_local_manifest(root, parent_number) if parent_number is not None else None
     number = max((parent_number or 0) + 1, (max(remote, default=0)) + 1)
@@ -362,6 +372,7 @@ def create_backup(
             "stellariso_version": __version__,
         },
         "parent": parent_number,
+        "hashing": "quick-signature cache" if active is not None else "full read",
         "excluded": [f"{name}/" for name in _EXCLUDED_TOP]
         + list(_EXCLUDED_FILES)
         + [f"/*{suffix}" for suffix in _LOG_SUFFIXES],
@@ -383,6 +394,8 @@ def create_backup(
         with open(path, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(json.dumps(manifest, indent=1, ensure_ascii=True) + "\n")
         log(f"wrote {path}")
+    if own is not None:
+        own.save_if_dirty()
     return BackupVersion(number=number, manifest_path=path, manifest=manifest)
 
 

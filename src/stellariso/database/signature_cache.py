@@ -59,7 +59,7 @@ from file_quick_signature.store import SignatureStore
 
 from stellariso.integrity import sha256_file
 
-__all__ = ["SIGNATURE_CACHE_NAME", "SignatureCache"]
+__all__ = ["SIGNATURE_CACHE_NAME", "SignatureCache", "active_cache"]
 
 SIGNATURE_CACHE_NAME = "signature_cache.json"
 
@@ -159,3 +159,25 @@ class SignatureCache:
         if self._writable and self._dirty:
             self._store.save()
             self._dirty = False
+
+
+def active_cache(
+    root: str | Path, cache: bool | SignatureCache, *, writable: bool = True
+) -> tuple[SignatureCache | None, SignatureCache | None]:
+    """The one way a caller obtains the cache it hashes with:
+    ``(active, own)`` — the cache to hash with, and the one it is the
+    caller's to save (``save_if_dirty``) when done.
+
+    ``True`` is the root's own cache, loaded or created with the given
+    writability, and the caller's to save; a caller that must touch
+    nothing (a dry run) asks for ``writable=False``. ``False`` or ``None``
+    is no cache: every file is read, the force-full-check mode. A
+    :class:`SignatureCache` instance is used as given and is never the
+    caller's to save — its writability is its owner's ruling.
+    """
+    if cache is True:
+        own = SignatureCache(root, writable=writable)
+        return own, own
+    if cache is False or cache is None:
+        return None, None
+    return cache, None

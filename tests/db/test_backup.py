@@ -9,6 +9,7 @@ through the same rsync commands.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -29,6 +30,7 @@ from stellariso.database.backup import (
     restore_backup,
     verify_backup,
 )
+from stellariso.database.signature_cache import SIGNATURE_CACHE_NAME, SignatureCache
 from stellariso.exceptions import DataIntegrityError
 from stellariso.integrity import sha256_file
 
@@ -193,6 +195,82 @@ class TestCreate:
         monkeypatch.setattr("stellariso.database.backup.latest_version", lambda _root: None)
         with pytest.raises(FileExistsError, match="never rewritten"):
             create_backup(database, log=lambda _: None)
+
+
+class TestHashingCache:
+    """`create` hashes through the same quick-signature entry as a scan."""
+
+    @staticmethod
+    def _count_reads(monkeypatch) -> list[Path]:
+        """Intercept the cache's full read: every file read is appended."""
+        reads: list[Path] = []
+        real = sha256_file
+
+        def counting(path, *args, **kwargs):
+            reads.append(Path(path))
+            return real(path, *args, **kwargs)
+
+        monkeypatch.setattr("stellariso.database.signature_cache.sha256_file", counting)
+        monkeypatch.setattr("stellariso.database.backup.sha256_file", counting)
+        return reads
+
+    def test_an_unchanged_file_is_served_and_a_changed_one_is_read(self, database, monkeypatch):
+        reads = self._count_reads(monkeypatch)
+        first = create_backup(database, log=lambda _: None)
+        assert first.manifest["hashing"] == "quick-signature cache"
+        assert len(reads) == 6  # the first recording reads every file
+        assert (database / SIGNATURE_CACHE_NAME).is_file()
+        reads.clear()
+        second = create_backup(database, log=lambda _: None)
+        assert second.manifest["hashing"] == "quick-signature cache"
+        assert reads == []  # nothing changed: one stat per file
+        # a same-size rewrite with a new timestamp is seen (the mtime is pinned:
+        # two writes inside one filesystem tick share an mtime)
+        path = database / "README.md"
+        path.write_bytes(b"X" * path.stat().st_size)
+        stat = path.stat()
+        os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+        third = create_backup(database, log=lambda _: None)
+        assert reads == [path]
+        assert third.manifest["changes"]["paths_modified"] == ["README.md"]
+        assert third.manifest["changes"]["modified"] == 1
+        assert "hashed by quick-signature cache" in third.summary()
+
+    def test_no_cache_reads_every_file_and_says_so(self, database, monkeypatch):
+        reads = self._count_reads(monkeypatch)
+        version = create_backup(database, cache=False, log=lambda _: None)
+        assert version.manifest["hashing"] == "full read"
+        assert len(reads) == 6
+        assert main(["create", str(database), "--no-cache"]) == 0
+        assert read_local_manifest(database, 2)["hashing"] == "full read"
+
+    def test_both_modes_record_the_same_manifest(self, database):
+        cached = create_backup(database, log=lambda _: None).manifest
+        full = create_backup(database, cache=False, log=lambda _: None).manifest
+        assert cached["files"] == full["files"]
+        assert full["changes"]["unchanged"] == 6
+        assert (cached["hashing"], full["hashing"]) == ("quick-signature cache", "full read")
+
+    def test_a_dry_run_touches_no_cache_file(self, tmp_path):
+        root = tmp_path / "db"
+        _write(root / "README.md", b"# a database\n")
+        version = create_backup(root, dry_run=True, log=lambda _: None)
+        assert version.manifest["hashing"] == "quick-signature cache"
+        assert not (root / SIGNATURE_CACHE_NAME).exists()
+        assert not (root / "backup").exists()
+
+    def test_a_callers_cache_instance_is_used_but_never_saved_by_create(
+        self, database, monkeypatch
+    ):
+        cache = SignatureCache(database, writable=False)
+        version = create_backup(database, cache=cache, log=lambda _: None)
+        assert version.manifest["hashing"] == "quick-signature cache"
+        # served from the instance's memory on the second pass; the file is the
+        # owner's to write, so a read-only instance leaves it as it was
+        reads = self._count_reads(monkeypatch)
+        create_backup(database, cache=cache, log=lambda _: None)
+        assert reads == []
+        assert (database / SIGNATURE_CACHE_NAME).read_bytes() == b"{}\n"
 
 
 class TestObjects:
