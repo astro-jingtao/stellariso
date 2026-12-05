@@ -2,6 +2,11 @@
 
 Notable changes, newest first. Format: skill-forge `templates/changelog.md`.
 
+## 2026-12-05
+
+### Changed
+- A backup version leaves out the logs a run writes directly under the database root (`*.log`, `*.err`, `*.out`) beside the tools' own state; every other file of the root — a build script, a CA bundle — is still part of the version, and nothing inside the product directories is ever left out.
+
 ## 2026-12-03
 
 ### Added

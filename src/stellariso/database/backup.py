@@ -21,8 +21,10 @@ name, and puts the tree in place. The sending side keeps only the manifests
 under ``<db>/backup/`` and stages one version's objects as hard links into
 the database, so a backup costs no local space beyond the manifest. The
 tool state inside the database (``backup/``, ``export/``, ``.staging``,
-``.restore-cache``) and the signature cache are not backed up and are named
-in every manifest.
+``.restore-cache``), the signature cache and the logs a run leaves directly
+under the root (``.log``, ``.err``, ``.out``) are not backed up and are
+named in every manifest; nothing inside the product directories is ever
+left out.
 
 Invariants:
 
@@ -34,7 +36,7 @@ Invariants:
    put in place, and never writes into a non-empty target.
 3. Every byte of the backup is a verbatim copy of a database file; the
    manifest records nothing else about the database — a restored tree is
-   the database as it was, root artifacts included.
+   the database as it was, root artifacts included, logs aside.
 """
 
 from __future__ import annotations
@@ -77,6 +79,10 @@ _SHA256 = re.compile(r"[0-9a-f]{64}")
 _EXCLUDED_TOP = ("backup", "export", ".staging", ".restore-cache")
 #: a cache the first scan regenerates
 _EXCLUDED_FILES = ("signature_cache.json",)
+#: a redirected output stream of a run, directly under the root: it helps
+#: no reproduction. Anchored to the root on purpose — a product file is
+#: never left out whatever its name
+_LOG_SUFFIXES = (".log", ".err", ".out")
 _CHUNK = 1 << 22
 
 
@@ -285,6 +291,9 @@ def _scan(root: Path, *, log: Callable[[str], None]) -> tuple[list[dict], list[s
         if rel.as_posix() in _EXCLUDED_FILES or path.name in _EXCLUDED_FILES:
             skipped.append(f"{rel.as_posix()} (cache)")
             continue
+        if len(rel.parts) == 1 and path.suffix in _LOG_SUFFIXES:
+            skipped.append(f"{rel.as_posix()} (log)")
+            continue
         size = path.stat().st_size
         files.append(
             {
@@ -352,7 +361,9 @@ def create_backup(
             "stellariso_version": __version__,
         },
         "parent": parent_number,
-        "excluded": [f"{name}/" for name in _EXCLUDED_TOP] + list(_EXCLUDED_FILES),
+        "excluded": [f"{name}/" for name in _EXCLUDED_TOP]
+        + list(_EXCLUDED_FILES)
+        + [f"/*{suffix}" for suffix in _LOG_SUFFIXES],
         "skipped": skipped,
         "changes": _changes(files, parent),
         "totals": {

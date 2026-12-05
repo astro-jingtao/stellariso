@@ -117,7 +117,10 @@ restore_backup("user@host:/path/backups/stellariso/", "restored-db", version=2)
   from the objects its manifest names.
 - A version holds every file under the root except the tools' state
   (`backup/`, `export/`, `.staging/`, `.restore-cache/`,
-  `signature_cache.json`), named in each manifest's `excluded`.
+  `signature_cache.json`) and the logs directly under the root (`*.log`,
+  `*.err`, `*.out` — a redirected output stream helps no reproduction),
+  named in each manifest's `excluded`; nothing inside the product
+  directories is left out, whatever its name.
 - `verify` checks presence and size (a dry run of the object rsync);
   a restore hashes every object it pulls before anything lands, builds
   the tree beside the target, and renames it into place — the target

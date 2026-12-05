@@ -47,6 +47,9 @@ def database(tmp_path: Path) -> Path:
     _write(root / "database.json", b'{"products": []}\n')
     _write(root / "README.md", b"# a database\n")
     _write(root / "signature_cache.json", b"{}\n")  # a cache: excluded
+    _write(root / "build.log", b"fetched mist/1.2 ...\n")  # a run's output: excluded
+    _write(root / "build.err", b"")  # excluded
+    _write(root / "fetch.out", b"job output\n")  # excluded
     _write(root / ".staging" / "leftover", b"x")  # merge staging: excluded
     tables = root / "padova" / "1994" / "vizier_tables"
     _write(tables / "MANIFEST.json", b'{"family": "padova"}\n')
@@ -83,6 +86,7 @@ def _backed_up(database: Path) -> dict[str, str]:
         for path, sha in _tree(database).items()
         if path.split("/")[0] not in {"backup", "export", ".staging"}
         and not path.endswith("signature_cache.json")
+        and not ("/" not in path and path.endswith((".log", ".err", ".out")))
     }
 
 
@@ -114,11 +118,37 @@ class TestCreate:
             ".staging/",
             ".restore-cache/",
             "signature_cache.json",
+            "/*.log",
+            "/*.err",
+            "/*.out",
         }
+        assert sorted(s for s in manifest["skipped"] if s.endswith("(log)")) == [
+            "build.err (log)",
+            "build.log (log)",
+            "fetch.out (log)",
+        ]
         assert manifest["parent"] is None
         assert manifest["changes"] is None
         assert local_versions(database) == [1]
         assert read_local_manifest(database, 1)["version"] == 1
+
+    def test_only_the_logs_of_the_root_stay_out(self, database):
+        """Everything of the root that helps a reproduction is backed up —
+        a build script, a CA bundle — and a log is left out only when it
+        sits directly under the root: no product file is ever left out."""
+        _write(database / "build-full.py", b"print('build')\n")
+        _write(database / ".tls" / "ca-bundle.pem", b"-----BEGIN CERTIFICATE-----\n")
+        product_log = database / "padova" / "1994" / "vizier_tables" / "history.log"
+        _write(product_log, b"a file of the product, whatever its name\n")
+        _write(database / "notes" / "run.log", b"a log below the root level\n")
+        paths = [f["path"] for f in create_backup(database, log=lambda _: None).manifest["files"]]
+        assert {
+            "build-full.py",
+            ".tls/ca-bundle.pem",
+            "padova/1994/vizier_tables/history.log",
+        } <= set(paths)
+        assert "notes/run.log" in paths
+        assert not {p for p in paths if "/" not in p and p.endswith((".log", ".err", ".out"))}
 
     def test_dry_run_writes_nothing(self, database):
         version = create_backup(database, dry_run=True, log=lambda _: None)
