@@ -106,8 +106,7 @@ from stellariso.database.backup import (
     list_backups,
 )
 
-version = create_backup(db)  # every file hashed through the quick-signature cache
-                               # (cache=False reads all); <db>/backup/versions/vNNNNNNN/manifest.json
+version = create_backup(db)  # hashed via the quick-signature cache; cache=False reads all
 push_backup(db, "user@host:/path/backups/stellariso/")  # sends only what the repository lacks
 restore_backup("user@host:/path/backups/stellariso/", "restored-db", version=2)
 ```
