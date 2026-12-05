@@ -562,7 +562,7 @@ def _export_readme(root: Path, name: str, plan: dict) -> str:
         "## Sending\n"
         "\n"
         "```bash\n"
-        f"rsync -ar --info=progress2 --files-from={root / 'export' / name / 'files.rsync'} "
+        f"rsync -ar --progress --files-from={root / 'export' / name / 'files.rsync'} "
         f"{root}/ user@host:/path/to/target-db/\n"
         "```\n"
         "\n"
@@ -653,8 +653,7 @@ def rsync_command(database: str | Path, export_dir: str | Path, destination: str
     database = Path(database)
     export_dir = Path(export_dir)
     return (
-        f"rsync -ar --info=progress2 "
-        f"--files-from={export_dir / 'files.rsync'} {database}/ {destination}"
+        f"rsync -ar --progress --files-from={export_dir / 'files.rsync'} {database}/ {destination}"
     )
 
 
@@ -676,7 +675,7 @@ def run_rsync(
     command = [
         "rsync",
         "-ar",
-        "--info=progress2",
+        "--progress",
         f"--files-from={export_dir / 'files.rsync'}",
         f"{database}/",
         destination,

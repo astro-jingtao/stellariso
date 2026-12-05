@@ -201,7 +201,7 @@ Selection is declarative: `families`, `collections`, `labels`, `products` (expli
 
 ### Transport
 
-- **rsync**: `python tools/database/db_transfer.py rsync <db> --name N --destination user@host:/path/db/` assembles the command (`rsync -ar --info=progress2 --files-from=<plan>/files.rsync <db>/ dest`); `--exec` runs it. `-r` is explicit: `files.rsync` lists the product directories, and under `--files-from` `-a` recurses into none of them on its own. rsync is assembled, not reimplemented; without rsync on PATH the tool says so (on Windows: WSL or cwRsync).
+- **rsync**: `python tools/database/db_transfer.py rsync <db> --name N --destination user@host:/path/db/` assembles the command (`rsync -ar --progress --files-from=<plan>/files.rsync <db>/ dest`); `--exec` runs it. `-r` is explicit: `files.rsync` lists the product directories, and under `--files-from` `-a` recurses into none of them on its own. rsync is assembled, not reimplemented; without rsync on PATH the tool says so (on Windows: WSL or cwRsync).
 - **copy channel**: `merge_database` below — pure shutil with checksum verification, cross-platform.
 
 ### Merge
@@ -254,7 +254,7 @@ python tools/database/db_backup.py verify <db> --destination user@host:/path/bac
 python tools/database/db_backup.py restore --destination user@host:/path/backups/stellariso/ --target <empty-dir> [--version N]
 ```
 
-A cold backup is versioned and incremental, over rsync alone. The export above moves a *selection* to make a database; a backup keeps *every version of the whole database root* against loss. The repository is any rsync destination whose directory exists (a local path, `user@host:/path/`, an rsync module) and needs nothing on its side but rsync; the sending side keeps nothing but the manifests. Two append-only parts:
+A cold backup is versioned and incremental, over rsync alone. The export above moves a *selection* to make a database; a backup keeps *every version of the whole database root* against loss. The repository is any rsync destination whose directory exists (a local path, `user@host:/path/`, an rsync module) and needs nothing on its side but rsync — openrsync (the rsync bundled with macOS) and rsync 3.x both carry every option these commands use; the sending side keeps nothing but the manifests. Two append-only parts:
 
 | part | content |
 |---|---|

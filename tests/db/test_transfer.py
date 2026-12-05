@@ -368,7 +368,7 @@ class TestExport:
 class TestRsync:
     def test_command_assembly(self, tmp_path: Path):
         command = rsync_command(tmp_path / "db", tmp_path / "db" / "export" / "x", "host:/db")
-        assert command.startswith("rsync -ar --info=progress2 --files-from=")
+        assert command.startswith("rsync -ar --progress --files-from=")
         assert command.endswith(" host:/db")
 
     @pytest.mark.skipif(shutil.which("rsync") is None, reason="rsync is not on PATH")
@@ -385,7 +385,7 @@ class TestRsync:
         report = verify_transfer(receiver, receiver / "export" / "send" / "transfer.json")
         assert report.ok, report.summary()
         readme = (result.outdir / "README.md").read_text(encoding="utf-8")
-        assert "rsync -ar --info=progress2 --files-from=" in readme
+        assert "rsync -ar --progress --files-from=" in readme
 
     def test_run_without_rsync_fails_loudly(self, tmp_path, monkeypatch):
 
