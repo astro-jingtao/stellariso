@@ -24,7 +24,8 @@ import pytest
 
 import stellariso
 from stellariso.models.padova.backend import (
-    _AGB_ONSET_RISE_DEX,
+    _AGB_ONSET_RISES,
+    _agb_onset_rise,
     _p94_cheb_end,
     _p94_giant_rows,
     _p94_mass_drops,
@@ -252,14 +253,14 @@ class TestGiantBranchLocators:
         assert (tip, trough) == (1, 2)
         # threshold 2.5: row 4 (2.7) crosses first, row 5 (2.4) falls
         # back, the final run starts at row 6
-        assert _p94_cheb_end(log_l, rows, tip, trough) == 6
+        assert _p94_cheb_end(log_l, rows, tip, trough, 0.5) == 6
 
     def test_no_agb_when_the_last_row_falls_short(self):
         log_l = np.array([2.8, 3.0, 2.0, 2.2, 2.3, 2.1])
         log_teff = np.r_[3.52, 3.5, np.full(4, 3.6)]
         rows = np.arange(log_l.size)
         tip, trough = _p94_rgb_tip_and_trough(log_l, log_teff, rows)
-        assert _p94_cheb_end(log_l, rows, tip, trough) is None
+        assert _p94_cheb_end(log_l, rows, tip, trough, 0.5) is None
 
     def test_locators_read_only_the_rows_given(self):
         # a drop among rows the search does not hold (a Wolf-Rayet tail,
@@ -269,7 +270,7 @@ class TestGiantBranchLocators:
         rows = np.arange(6)
         tip, trough = _p94_rgb_tip_and_trough(log_l, log_teff, rows)
         assert (tip, trough) == (1, 2)
-        assert _p94_cheb_end(log_l, rows, tip, trough) == 3
+        assert _p94_cheb_end(log_l, rows, tip, trough, 0.5) == 3
 
     def test_giant_rows_skip_the_wolf_rayet_and_remnant_rows(self):
         wr = np.array([False, False, False, True, False, True, True, False, False])
@@ -347,15 +348,18 @@ class TestSolarTableRegimes:
 
     def test_old_block_agb_starts_above_the_trough_not_at_the_tip(self, solar):
         # log age 10.0: the early AGB rises from far below the tip
-        # luminosity and starts at row 79, the first row of the final
-        # run at least 0.5 dex above the row-70 trough
+        # luminosity and starts at row 78, the first row of the final
+        # run at least 0.380 dex (the Z >= 0.004, log age >= 9.15 cell)
+        # above the row-70 trough
         iso = _block(solar, 10.0)
         log_l = np.asarray(iso.unified["log_luminosity"], dtype=float)
         phases = np.asarray(iso.unified["phase"])
-        assert log_l[79] - log_l[70] >= _AGB_ONSET_RISE_DEX
-        assert log_l[78] - log_l[70] < _AGB_ONSET_RISE_DEX
-        assert set(phases[70:79]) == {"core_helium_burning"}
-        assert set(phases[79:102]) == {"early_asymptotic_giant_branch"}
+        rise = _agb_onset_rise(0.02, 10.0)
+        assert rise == 0.380
+        assert log_l[78] - log_l[70] >= rise
+        assert log_l[77] - log_l[70] < rise
+        assert set(phases[70:78]) == {"core_helium_burning"}
+        assert set(phases[78:102]) == {"early_asymptotic_giant_branch"}
         assert set(phases[102:]) == {"post_agb", "white_dwarf"}
 
     def test_gap_crossing_plateau_is_not_the_rgb_tip(self, solar):
@@ -442,11 +446,16 @@ class TestLowMetallicityBlocks:
         log_l, log_teff, _ = _locator_input(iso)
         assert log_teff[70] >= log_teff[69]
         assert 0.04 < log_l[69] - log_l[70] < 0.05
+        # the AGB starts at row 95: 0.215 dex above the row-70 trough is
+        # this cell's rise (Z < 0.004, log age < 8.5); 0.5 dex started it
+        # six rows later
+        assert _agb_onset_rise(0.0004, 8.2) == 0.215
+        assert log_l[95] - log_l[70] >= 0.215 > log_l[94] - log_l[70]
         assert _runs(iso.unified["phase"]) == [
             (0, 44, "main_sequence"),
             (44, 70, "red_giant_branch"),
-            (70, 101, "core_helium_burning"),
-            (101, 120, "early_asymptotic_giant_branch"),
+            (70, 95, "core_helium_burning"),
+            (95, 120, "early_asymptotic_giant_branch"),
         ]
 
     def test_oldest_block_post_agb_jump_breaks_the_luminosity(self, table1):
@@ -460,17 +469,25 @@ class TestLowMetallicityBlocks:
         # and took the AGB tip for the RGB tip.
         iso = _block(table1, 10.3)
         u = iso.unified
-        log_l, _, _ = _locator_input(iso)
+        log_l, log_teff, _ = _locator_input(iso)
         mass = np.asarray(iso.native["M"], dtype=float)
         rgb_drop, pagb_drop, _ = _p94_mass_drops(mass, log_l, log_l.size)
         assert (rgb_drop, pagb_drop) == (54, 80)
         assert log_l[53] - log_l[54] > 1.7
         assert 0.30 < log_l[79] - log_l[80] < 0.31
+        # the AGB starts at row 64, 0.310 dex above the row-54 trough (the
+        # Z < 0.004, log age >= 9.15 cell): row 63 (0.308 dex above it) is
+        # still on the blue horizontal branch at log Teff 3.834, bluer than
+        # any source-labelled EHeb point of padova/2000; 0.5 dex started the
+        # AGB one row later still
+        assert _agb_onset_rise(0.0004, 10.3) == 0.310
+        assert log_l[64] - log_l[54] >= 0.310 > log_l[63] - log_l[54]
+        assert log_teff[63] > 3.80 > log_teff[64]
         assert _runs(u["phase"]) == [
             (0, 12, "main_sequence"),
             (12, 54, "red_giant_branch"),
-            (54, 65, "core_helium_burning"),
-            (65, 80, "early_asymptotic_giant_branch"),
+            (54, 64, "core_helium_burning"),
+            (64, 80, "early_asymptotic_giant_branch"),
             (80, 96, "post_agb"),
             (96, 112, "white_dwarf"),
         ]
@@ -493,13 +510,34 @@ class TestOnsetCalibratedOnPadova2000:
     a calibrated statistic: applied to the padova/2000 rows as if they
     were unlabelled, it must reproduce the AGB counted from that
     release's own EHeb anchor. The fixture carries five isochrones, four
-    of them with every calibration anchor (the 7.80 block has no 1TP).
+    of them with every calibration anchor; the calibration population is
+    the overshoot=1 grid, the fifth anchored block being the release's
+    Schwarzschild-criterion comparison set.
     """
+
+    @staticmethod
+    def _eheb_points() -> dict:
+        """(overshoot, Z, log age) -> the EHeb point's (log L, log Teff).
+
+        isochsum.dat is fixed-width: the stage label at bytes 85-89, log L
+        at 39-44 and log Teff at 45-50 of its row (the ReadMe's byte
+        description). The anchor is the isochrone row nearest in these two
+        printed quantities — not the row of the printed Mini, which has
+        four decimals where the mass grid has more.
+        """
+        out = {}
+        for line in (DATA / "p2000" / "isochsum.dat").read_text().splitlines():
+            if line[85:89].strip() != "EHeb":
+                continue
+            key = (int(line[0]), float(line[2:9]), float(line[20:25]))
+            out[key] = (float(line[39:44]), float(line[45:50]))
+        return out
 
     @pytest.fixture(scope="module")
     def calibrated(self) -> dict:
         """Per fully anchored fixture isochrone: onset - EHeb row, AGB volume-proxy error."""
         anchors = parse_padova2000_summary(DATA / "p2000" / "isochsum.dat")
+        points = self._eheb_points()
         grid = stellariso.open_grid(DATA / "p2000", model="padova/2000")
         out = {}
         for iso in grid:
@@ -512,14 +550,15 @@ class TestOnsetCalibratedOnPadova2000:
             if not {"TO", "BHeb", "EHeb", "1TP"} <= set(anchor):
                 continue
             u = iso.unified
-            mini = np.asarray(u["initial_mass"], dtype=float)
             log_l = np.asarray(u["log_luminosity"], dtype=float)
             log_teff = np.asarray(u["log_effective_temperature"], dtype=float)
             rows = np.flatnonzero(np.asarray(u["phase"]) != "main_sequence")
             tip, trough = _p94_rgb_tip_and_trough(log_l, log_teff, rows)
             assert tip is not None
-            onset = _p94_cheb_end(log_l, rows, tip, trough)
-            eheb = int(np.searchsorted(mini, anchor["EHeb"], side="right")) - 1
+            rise = _agb_onset_rise(key[1], key[2])
+            onset = _p94_cheb_end(log_l, rows, tip, trough, rise)
+            l0, t0 = points[key]
+            eheb = int(np.argmin((log_l - l0) ** 2 + (log_teff - t0) ** 2))
             # Salpeter numbers per row from the source's own FLUM integral
             weight = np.gradient(-np.asarray(iso.native["FLUM"], dtype=float))
             volume = weight * 10 ** (0.75 * log_l)
@@ -529,8 +568,63 @@ class TestOnsetCalibratedOnPadova2000:
     def test_every_fully_anchored_fixture_isochrone_is_checked(self, calibrated):
         assert len(calibrated) == 4
 
-    def test_onset_lands_within_five_rows_of_the_eheb_anchor(self, calibrated):
-        assert max(abs(offset) for offset, _ in calibrated.values()) <= 5
+    def test_onset_lands_within_three_rows_of_the_eheb_anchor(self, calibrated):
+        # the three overshoot=1 isochrones are the calibrated population;
+        # the Schwarzschild comparison isochrone (overshoot 0) is not, and
+        # is 5 rows late
+        assert max(abs(o) for k, (o, _) in calibrated.items() if k[0] == 1) <= 3
+        assert calibrated[(0, 0.019, 9.0)][0] == 5
 
     def test_agb_volume_proxy_within_ten_percent(self, calibrated):
         assert all(abs(error) < 0.10 for _, error in calibrated.values())
+
+
+class TestOnsetRiseCells:
+    """The calibrated rise is a function of the isochrone's (Z, log age) cell."""
+
+    def test_the_six_cells_and_their_edges(self):
+        assert [round(_agb_onset_rise(0.02, a), 3) for a in (8.0, 9.0, 10.0)] == [
+            0.305,
+            0.505,
+            0.380,
+        ]
+        assert [round(_agb_onset_rise(0.001, a), 3) for a in (8.0, 9.0, 10.0)] == [
+            0.215,
+            0.480,
+            0.310,
+        ]
+        # the edges belong to the upper band: the first secondary-clump age
+        # is 8.5, the first horizontal-branch age 9.15; Z = 0.004 is the
+        # metal-rich side
+        assert _agb_onset_rise(0.004, 8.5) == _AGB_ONSET_RISES[0][1]
+        assert _agb_onset_rise(0.004, 9.15) == _AGB_ONSET_RISES[0][2]
+        assert _agb_onset_rise(0.001, 8.5) == _AGB_ONSET_RISES[1][1]
+        assert _agb_onset_rise(0.001, 9.15) == _AGB_ONSET_RISES[1][2]
+
+    def test_numpy_scalars_read_the_same_cells(self):
+        # a numpy bool plus a numpy bool is their disjunction, not a count
+        assert _agb_onset_rise(np.float64(0.02), np.float64(10.0)) == 0.380
+        assert _agb_onset_rise(np.float64(0.001), np.float64(9.2)) == 0.310
+        assert _agb_onset_rise(np.float64(0.02), np.float64(9.0)) == 0.505
+
+    def test_the_phase_takes_the_rise_of_its_own_block(self):
+        # the same giant rows under two cells of one metallicity: the row
+        # 0.35 dex above the trough lies between the two rises, so the
+        # younger block's AGB starts one row earlier (three main-sequence
+        # rows are prepended by the synthetic table)
+        log_l = np.array([2.8, 3.0, 2.0, 2.25, 2.35, 2.55, 2.8, 3.0])
+        log_teff = np.r_[3.52, 3.5, np.full(6, 3.6)]
+        for z, log_age, onset in ((0.02, 10.0, 8), (0.02, 7.0, 7)):
+            nt = _synthetic_table(log_l=log_l, log_teff=log_teff)
+            table = NativeTable(
+                table=nt.table,
+                metadata={"initial_z": z},
+                block_metadata=({"log_age": log_age},),
+            )
+            phases = _p94_phase(table)
+            assert _runs(phases) == [
+                (0, 3, "main_sequence"),
+                (3, 5, "red_giant_branch"),
+                (5, onset, "core_helium_burning"),
+                (onset, 11, "early_asymptotic_giant_branch"),
+            ]

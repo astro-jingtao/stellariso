@@ -249,9 +249,10 @@ def _p94_log_surface_gravity(nt: NativeTable) -> np.ndarray:
 # empirical, not source-stated: the turnoff, mass-drop and Wolf-Rayet
 # constants were calibrated once on the full published archive (every
 # block resolves to a consistent stage chain, Wolf-Rayet rows appear only
-# in the youngest blocks); the AGB-onset rise was calibrated on the
-# source-labelled EHeb anchor of padova/2000; the RGB-tip constants sit in
-# measured gaps of both archives (the registry text carries the numbers).
+# in the youngest blocks); the AGB-onset rises were calibrated per
+# (Z, log age) cell on the source-labelled EHeb anchors of padova/2000; the
+# RGB-tip constants sit in measured gaps of both archives (the registry text
+# carries the numbers).
 _MASS_DROP = 1e-3  # Msun; a current-mass discontinuity of the tables
 _RGB_DROP_LOGF_DEX = 0.3  # the luminosity break of the RGB->HB mass jump
 _TO_FALL_DEX = 0.1  # Teff fall off the main sequence that identifies the turnoff
@@ -259,8 +260,30 @@ _RGB_TIP_REDDEST_TOL_DEX = 0.02  # how far the tip may lie from the reddest poin
 _RGB_TIP_MAX_LOGTEFF = 3.74  # an RGB tip is a red-giant point; yellow turns are not tips
 _RGB_TIP_DEPARTURE_DEX = 0.03  # the blueward departure that follows the tip ...
 _RGB_TIP_DEPARTURE_ROWS = 12  # ... within this many rows
-_AGB_ONSET_RISE_DEX = 0.5  # logL rise above the post-ignition trough that starts the AGB
+#: the AGB starts at the first row of the final run of giant rows rising this
+#: far above the post-ignition trough. Central helium exhaustion leaves no
+#: feature in the tabulated columns, so the rise is calibrated, not read:
+#: each value is the best single rise of its (metallicity, age) cell against
+#: the source-labelled EHeb anchor of padova/2000 (the registry text carries
+#: the benchmark and the margins). The age bands are three regimes of core
+#: helium burning — quiet ignition at a flat luminosity, the secondary clump
+#: where it rises, and the horizontal branch after the helium flash — and the
+#: rise is larger at larger metallicity in each.
+_AGB_ONSET_Z_EDGE = 0.004
+_AGB_ONSET_AGE_EDGES = (8.5, 9.15)
+_AGB_ONSET_RISES = (
+    # Z >= 0.004, then Z < 0.004; columns log age < 8.5, 8.5..9.15, >= 9.15
+    (0.305, 0.505, 0.380),
+    (0.215, 0.480, 0.310),
+)
 _WR_MINI = 10.0  # Msun; stripped cores below this are not Wolf-Rayet stars
+
+
+def _agb_onset_rise(z: float, log_age: float) -> float:
+    """The calibrated AGB-onset rise of an isochrone's (Z, log age) cell."""
+    low, high = _AGB_ONSET_AGE_EDGES
+    band = int(log_age >= low) + int(log_age >= high)
+    return _AGB_ONSET_RISES[int(z < _AGB_ONSET_Z_EDGE)][band]
 
 
 def _unresolved_stages(n: int) -> np.ndarray:
@@ -310,7 +333,8 @@ def _p94_phase(nt: NativeTable) -> np.ndarray:
     if tip is None:
         _unresolved_rgb_tip()
     else:
-        cheb_end = _p94_cheb_end(log_l, giants, tip, trough)
+        rise = _agb_onset_rise(nt.metadata["initial_z"], nt.block_metadata[0]["log_age"])
+        cheb_end = _p94_cheb_end(log_l, giants, tip, trough, rise)
     wd_start = _p94_wd_start(log_teff, pagb_drop)
     return _p94_stage_array(
         to=to,
@@ -445,20 +469,22 @@ def _p94_rgb_tip_and_trough(
     return None, None
 
 
-def _p94_cheb_end(log_l: np.ndarray, rows: np.ndarray, tip: int, trough: int) -> int | None:
+def _p94_cheb_end(
+    log_l: np.ndarray, rows: np.ndarray, tip: int, trough: int, rise: float
+) -> int | None:
     """Where core He-burning ends: the final run rising above the trough.
 
     Central helium exhaustion leaves no feature in the tabulated
     columns, so the AGB onset is the calibrated statistic of the
     registry entry: the first row of the final run of ``rows`` after
-    the tip that lies at least _AGB_ONSET_RISE_DEX above the
-    post-ignition trough. The final run, not the first crossing — a
+    the tip that lies at least ``rise`` dex (``_agb_onset_rise``) above
+    the post-ignition trough. The final run, not the first crossing — a
     blue loop lifts the core-burning luminosity over the level and
     back before the AGB rises. None when the last row itself falls
     short: the block carries no AGB.
     """
     after = rows[rows > tip]
-    ok = log_l[after] >= log_l[trough] + _AGB_ONSET_RISE_DEX
+    ok = log_l[after] >= log_l[trough] + rise
     if not ok[-1]:
         return None
     short = np.flatnonzero(~ok)

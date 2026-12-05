@@ -72,10 +72,14 @@ Neither Padova archive publishes a per-row phase; `phase` is derived
   intermediate-mass star leaves it at nearly constant luminosity, so
   depth is no signature). The rule reproduces every source-labelled
   tip of padova/2000 within 2 rows (266 isochrones). The AGB starts
-  at the first row of the final run rising 0.5 dex above the
-  post-ignition trough — a threshold calibrated on padova/2000's
-  source-labelled anchors and an extrapolation below log age 7.8,
-  where no labelled Padova archive exists. When no such point exists —
+  at the first row of the final run rising a calibrated amount above
+  the post-ignition trough: 0.305, 0.505 and 0.380 dex at Z >= 0.004
+  for log age below 8.5, from 8.5 to below 9.15, and at least 9.15,
+  and 0.215, 0.480 and 0.310 dex below Z = 0.004 — rises calibrated
+  per cell on padova/2000's source-labelled EHeb anchors (218 of the
+  266 isochrones within one row, every one within one row at log age
+  >= 9.15) and an extrapolation below log age 7.8, where no labelled
+  Padova archive exists. When no such point exists —
   the most massive stars of the youngest isochrones (Z <= 0.001 at
   log age <= 7.1, Z >= 0.004 at log age <= 6.9), which cross to the
   yellow side without a red-giant branch — the giant rows are
