@@ -268,7 +268,8 @@ class BackupVersion:
         line = (
             f"version {self.number} of {m['source']['database']}: "
             f"{m['totals']['files']} files, {m['totals']['bytes']:,} bytes, "
-            f"{m['totals']['objects']} objects, hashed by {m['hashing']}"
+            f"{m['totals']['objects']} objects"
+            + (f", hashed by {m['hashing']}" if "hashing" in m else "")
         )
         changes = m.get("changes")
         if changes is None:

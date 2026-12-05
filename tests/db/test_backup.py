@@ -207,6 +207,24 @@ class TestCreate:
             create_backup(database, log=lambda _: None)
 
 
+class TestHistoricalManifest:
+    """A manifest recorded before the `hashing` field existed still lists and pushes."""
+
+    def test_a_manifest_without_the_hashing_field_still_lists(self, database, repository, capsys):
+        create_backup(database, log=lambda _: None)
+        path = database / "backup" / "versions" / "v0000001" / "manifest.json"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        del manifest["hashing"]
+        path.write_text(json.dumps(manifest, indent=1, ensure_ascii=True) + "\n", encoding="utf-8")
+        assert main(["list", str(database), "--destination", repository]) == 0
+        out = capsys.readouterr().out
+        assert "version 1" in out
+        assert "hashed by" not in out
+        assert main(["backup", str(database), "--destination", repository]) == 0  # v2 rides with v1
+        assert remote_versions(repository, log=lambda _: None) == [1, 2]
+        assert "hashed by quick-signature cache" in capsys.readouterr().out
+
+
 class TestHashingCache:
     """`create` hashes through the same quick-signature entry as a scan."""
 
