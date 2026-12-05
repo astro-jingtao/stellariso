@@ -8,9 +8,11 @@ checksums). Each file is tried on the native trees of the VizieR hosts
 in the catalog's fixed order — the ADAC mirror (default), then the
 canonical cdsarc host, China-VO, IUCAA, INASAN — and the URL that
 served it is what the MANIFEST records; a host that failed earlier in
-the process is tried last. Nothing assumes the hosts serve identical
-bytes: a file that hashes differently from the catalog's verified value
-warns (the MANIFEST's own sha256 is the integrity anchor).
+the process is tried last. The hosts are peers — the order says which
+is asked first, not which is more authoritative — so the serving host
+raises no warning. Nothing assumes the hosts serve identical bytes: a
+file that hashes differently from the catalog's verified value warns
+(the MANIFEST's own sha256 is the integrity anchor).
 
 Each ``.gz`` part is kept verbatim as the integrity anchor and
 decompressed beside it at fetch time (``extracts`` stays False: there is
@@ -47,7 +49,6 @@ from stellariso.registry import references
 from stellariso.warnings import (
     CatalogChecksumMismatchWarning,
     CatalogSizeMismatchWarning,
-    SourceFallbackWarning,
 )
 
 __all__ = ["PadovaAdapter"]
@@ -218,10 +219,11 @@ class PadovaAdapter(FamilyAdapter):
 
         The hosts are tried in ``_bases`` order until one delivers the
         file; a host that fails is remembered for the rest of the process
-        and tried last from then on. A file served by a host other than
-        the default warns (``SourceFallbackWarning``) — the build does not
-        assume the hosts serve identical bytes, so the catalog's verified
-        sha256 stays a tripwire and the file's own sha256 the anchor.
+        and tried last from then on. The hosts are peers — the order says
+        which is asked first, not which is more authoritative — so the
+        host that served raises no warning: its URL is recorded, and the
+        catalog's verified sha256 stays a tripwire with the file's own
+        sha256 the anchor.
         """
         if session is None:
             session = _default_session()
@@ -250,14 +252,6 @@ class PadovaAdapter(FamilyAdapter):
             raise SourceUnavailableError(
                 f"{design.relative_dir}: {part.filename} could not be fetched from any "
                 f"source: " + "; ".join(failures)
-            )
-        if url != candidates[0][1]:
-            warnings.warn(
-                f"{design.relative_dir}: {part.filename} was fetched from {url} after the "
-                f"sources ahead of it in the catalog order failed ({'; '.join(failures)}); "
-                "the URL actually used is recorded in the MANIFEST",
-                SourceFallbackWarning,
-                stacklevel=2,
             )
         expected_sha = facts.get("sha256")
         if expected_sha is not None and sha != expected_sha:
@@ -354,8 +348,8 @@ class PadovaAdapter(FamilyAdapter):
             "Girardi et al. 2000); the original host pleiadi.pd.astro.it "
             "is effectively dead.",
             f"Sources, tried in order per file: {bases}. The URL that "
-            "served each file is recorded in its MANIFEST; a file from a "
-            "source other than the first warns. No upstream checksums; "
+            "served each file is recorded in its MANIFEST; the hosts are "
+            "peers — the order is which is asked first. No upstream checksums; "
             "sha256 computed at download (the release catalog's values "
             "were verified identical from the ADAC tree on 2026-11-10 and "
             "2026-11-12 and from the China-VO tree on 2026-12-03).",

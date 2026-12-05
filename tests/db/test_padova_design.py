@@ -17,7 +17,6 @@ from stellariso.models.padova.design import PadovaAdapter
 from stellariso.warnings import (
     CatalogChecksumMismatchWarning,
     CatalogSizeMismatchWarning,
-    SourceFallbackWarning,
 )
 
 
@@ -276,7 +275,7 @@ class TestSourceFallback:
         assert session.requested == [_BASES[0] + "/J/A+AS/106/275/table1.gz"]
         assert entry["url"] == session.requested[0]
 
-    def test_falls_through_to_the_next_live_source_and_warns(self, tmp_path):
+    def test_falls_through_to_the_next_live_source_and_records_its_url(self, tmp_path):
         adapter = PadovaAdapter()
         design = _design(adapter, "1994")
         payload = gzip.compress(b"rows")
@@ -285,20 +284,20 @@ class TestSourceFallback:
             _BASES[1] + "/J/A+AS/106/275/table1.gz": requests.ConnectTimeout("tunnel hang"),
         }
         session = _FakeSession(payload, by_url=dead)
-        with pytest.warns(SourceFallbackWarning, match="fetched from .*china-vo") as record:
+        with pytest.warns((CatalogChecksumMismatchWarning, CatalogSizeMismatchWarning)) as record:
             entry = adapter.fetch_part(
                 design, _part(design, "table1"), self._directory(tmp_path, design), session=session
             )
         assert session.requested == [b + "/J/A+AS/106/275/table1.gz" for b in _BASES[:3]]
         assert entry["url"] == _BASES[2] + "/J/A+AS/106/275/table1.gz"
         assert entry["sha256"] == sha256_bytes(payload)
-        assert "ConnectTimeout" in str(record[0].message)
-        # the catalog-tripwire warnings fire as for any stand-in payload
-        assert {w.category for w in record} >= {
-            SourceFallbackWarning,
+        # the hosts are peers: only the catalog tripwires fire, and none of
+        # them is about which host served the file
+        assert {w.category for w in record} == {
             CatalogChecksumMismatchWarning,
             CatalogSizeMismatchWarning,
         }
+        assert not any("china-vo" in str(w.message) for w in record)
 
     def test_a_source_that_failed_is_tried_last_for_the_rest_of_the_process(self, tmp_path):
         adapter = PadovaAdapter()
@@ -309,9 +308,7 @@ class TestSourceFallback:
             for b in _BASES[:2]
         }
         session = _FakeSession(payload, by_url=dead)
-        with pytest.warns(
-            (SourceFallbackWarning, CatalogChecksumMismatchWarning, CatalogSizeMismatchWarning)
-        ):
+        with pytest.warns((CatalogChecksumMismatchWarning, CatalogSizeMismatchWarning)):
             adapter.fetch_part(
                 design,
                 _part(design, "isochron"),
@@ -320,9 +317,7 @@ class TestSourceFallback:
             )
         assert adapter._bases() == (_BASES[2], _BASES[3], _BASES[4], _BASES[0], _BASES[1])
         session = _FakeSession(payload)
-        with pytest.warns(
-            (SourceFallbackWarning, CatalogChecksumMismatchWarning, CatalogSizeMismatchWarning)
-        ):
+        with pytest.warns((CatalogChecksumMismatchWarning, CatalogSizeMismatchWarning)):
             entry = adapter.fetch_part(
                 design,
                 _part(design, "isochsum"),
