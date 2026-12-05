@@ -18,8 +18,10 @@ Subcommands:
   (only those not already there) and every kept manifest.
 - ``list [<db>] [--destination ...]`` — the versions kept locally and in the
   repository.
-- ``verify <db> --destination ... [--version N]`` — check the repository
-  holds every object of a version (presence and size; a restore checks content).
+- ``verify <db> --destination ... [--version N] [--checksum]`` — check the
+  repository holds every object of a version (presence and size; with
+  ``--checksum`` content too, which reads every object on both sides; a
+  restore always checks content).
 - ``restore --destination ... --target <dir> [--version N] [--keep-cache]``
   — rebuild a version's tree from the repository into an empty directory,
   hashing every object against its name first.
@@ -64,11 +66,17 @@ def _cmd_list(args: argparse.Namespace) -> int:
 
 
 def _cmd_verify(args: argparse.Namespace) -> int:
-    report = verify_backup(args.database, args.destination, version=args.version)
+    report = verify_backup(
+        args.database, args.destination, version=args.version, checksum=args.checksum
+    )
     for name in report.missing:
         print(f"  missing: {name}")
     for name in report.size_mismatches:
         print(f"  size mismatch: {name}")
+    for name in report.checksum_mismatches:
+        print(f"  checksum mismatch: {name}")
+    for path in report.changed_locally:
+        print(f"  not judgeable, changed locally since the version was recorded: {path}")
     return 0 if report.ok else 1
 
 
@@ -127,6 +135,13 @@ def main(argv: list[str] | None = None) -> int:
     database_arg(verify)
     destination_arg(verify, required=True)
     version_arg(verify)
+    verify.add_argument(
+        "--checksum",
+        action="store_true",
+        help="compare checksums instead of sizes: rsync reads every object of the "
+        "version on both sides, so an object of the right size with other bytes is "
+        "reported too",
+    )
     verify.set_defaults(func=_cmd_verify)
 
     restore = sub.add_parser("restore", help="rebuild a version from the repository")

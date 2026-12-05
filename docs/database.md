@@ -247,7 +247,7 @@ restore_backup("user@host:/path/backups/stellariso/", "path/to/restored-db", ver
 ```bash
 python tools/database/db_backup.py backup <db> --destination user@host:/path/backups/stellariso/
 python tools/database/db_backup.py list <db> --destination user@host:/path/backups/stellariso/
-python tools/database/db_backup.py verify <db> --destination user@host:/path/backups/stellariso/
+python tools/database/db_backup.py verify <db> --destination user@host:/path/backups/stellariso/ [--checksum]
 python tools/database/db_backup.py restore --destination user@host:/path/backups/stellariso/ --target <empty-dir> [--version N]
 ```
 
@@ -262,10 +262,10 @@ Any version restores from the objects its manifest references, whatever later ve
 
 - **backup** records a version (every file is read and hashed once) and pushes it; **create** records only (`--dry-run` reports the version and writes nothing). The version number is one past the newest manifest held locally and in the repository; a manifest is never rewritten.
 - **push** sends the objects the repository lacks and every kept manifest. A dry run of the object rsync names what is missing, and exactly those objects are hashed against their names before anything is written: the staged objects are hard links to the database's files as they are *now*, and a file rewritten since its version was recorded would otherwise be stored under the hash of its former content — an object no restore could accept — so the push stops instead. The send itself runs with `--size-only`: an object present is skipped, a truncated one repaired (an object's name is its content's hash); the first push sends everything, a later one only the change.
-- **verify** is the dry run alone: every object of a version present at the right size, and the manifest in the repository. It says the repository is complete, not that a disk has not flipped a bit of the same size; a restore checks content.
+- **verify** is the dry run alone: every object of a version present at the right size, and the manifest in the repository. It says the repository is complete, not that a disk has not flipped a bit of the same size. `--checksum` makes the dry run compare whole-file checksums instead — rsync reads every object of the version on both sides — and reports an object the repository holds with other bytes than its recorded sha256. The objects staged for the comparison are links to the database's files as they are now, so an object whose local file was rewritten since the version was recorded cannot be judged: it is listed as changed locally and fails the verification without being charged to the repository. A restore checks content in every case.
 - **restore** fetches the manifest, pulls the objects it references through `--files-from`, hashes each against its name, and only then puts the tree in place — moving the objects out of the pull cache (one copy of the bytes), or copying them with `--keep-cache` (the cache stays under `<target>/.restore-cache/` for a further restore). The tree is built in a staging directory beside the target and renamed into place at the end, so the target appears complete or not at all; a non-empty target is refused. Nothing of the database or of stellariso's state is needed on the restoring side.
 
-A backup reads the whole database once (the hashing) and sends what changed; locally it costs one manifest per version. A restore reads the whole version once (pulled and hashed) and writes it once.
+A backup reads the whole database once (the hashing) and sends what changed; locally it costs one manifest per version. A verification by size reads nothing; by checksum it reads the whole version on both sides. A restore reads the whole version once (pulled and hashed) and writes it once.
 
 One repository per database is the intended use. Two databases may share one — a version recorded with `--destination` continues the repository's numbering, and a push refuses a number the repository already holds with another manifest — but `restore` without `--version` then takes the newest version of either.
 

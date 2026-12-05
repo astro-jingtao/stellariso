@@ -93,7 +93,7 @@ manifests under `<db>/backup/`.
 ```bash
 python tools/database/db_backup.py backup <db> --destination user@host:/path/backups/stellariso/
 python tools/database/db_backup.py list <db> --destination ...
-python tools/database/db_backup.py verify <db> --destination ...
+python tools/database/db_backup.py verify <db> --destination ... [--checksum]
 python tools/database/db_backup.py restore --destination ... --target <empty-dir> [--version N]
 ```
 
@@ -122,7 +122,10 @@ restore_backup("user@host:/path/backups/stellariso/", "restored-db", version=2)
   named in each manifest's `excluded`; nothing inside the product
   directories is left out, whatever its name.
 - `verify` checks presence and size (a dry run of the object rsync);
-  a restore hashes every object it pulls before anything lands, builds
+  `--checksum` compares content too (rsync reads every object of the
+  version on both sides) and lists an object whose local file changed
+  since the version was recorded as not judgeable, not as a repository
+  fault. A restore hashes every object it pulls before anything lands, builds
   the tree beside the target, and renames it into place — the target
   appears complete or not at all, and must be empty or absent.
 - A push hashes every object it is about to send: a file rewritten

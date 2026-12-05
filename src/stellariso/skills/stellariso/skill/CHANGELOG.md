@@ -4,6 +4,9 @@ Notable changes, newest first. Format: skill-forge `templates/changelog.md`.
 
 ## 2026-12-05
 
+### Added
+- `db_backup.py verify --checksum` (and `verify_backup(..., checksum=True)`): the verification compares whole-file checksums instead of sizes, so an object the repository holds with other bytes than its recorded sha256 is reported; it reads every object of the version on both sides, and an object whose local file changed since the version was recorded is listed as not judgeable rather than charged to the repository. The default verification is unchanged (presence and size).
+
 ### Changed
 - A backup version leaves out the logs a run writes directly under the database root (`*.log`, `*.err`, `*.out`) beside the tools' own state; every other file of the root — a build script, a CA bundle — is still part of the version, and nothing inside the product directories is ever left out.
 

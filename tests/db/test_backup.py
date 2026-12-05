@@ -240,6 +240,38 @@ class TestPushAndVerify:
         assert report.missing == [f"{first[:2]}/{first}"]
         assert report.size_mismatches == [f"{second[:2]}/{second}"]
 
+    def test_verify_by_checksum_reports_a_same_size_corruption(self, database, repository):
+        version = create_backup(database, log=lambda _: None)
+        push_backup(database, repository, log=lambda _: None)
+        sha = version.manifest["files"][1]["sha256"]
+        obj = Path(repository) / _object_path(sha)
+        data = obj.read_bytes()
+        obj.write_bytes(bytes([data[0] ^ 0xFF]) + data[1:])  # the same size, other bytes
+        assert verify_backup(database, repository, log=lambda _: None).ok  # by size: unseen
+        report = verify_backup(database, repository, checksum=True, log=lambda _: None)
+        assert report.by_checksum
+        assert not report.ok
+        assert report.checksum_mismatches == [f"{sha[:2]}/{sha}"]
+        assert report.changed_locally == []
+        assert "1 checksum mismatches" in report.summary()
+        assert main(["verify", str(database), "--destination", repository, "--checksum"]) == 1
+
+    def test_verify_by_checksum_does_not_charge_a_locally_rewritten_file_to_the_repository(
+        self, database, repository, capsys
+    ):
+        create_backup(database, log=lambda _: None)
+        push_backup(database, repository, log=lambda _: None)
+        assert verify_backup(database, repository, checksum=True, log=lambda _: None).ok
+        path = database / "README.md"
+        path.write_bytes(b"X" * path.stat().st_size)  # rewritten since the version, same size
+        report = verify_backup(database, repository, checksum=True, log=lambda _: None)
+        assert not report.ok  # nothing to judge the repository's object against
+        assert report.checksum_mismatches == []
+        assert report.changed_locally == ["README.md"]
+        assert "1 not judgeable" in report.summary()
+        assert main(["verify", str(database), "--destination", repository, "--checksum"]) == 1
+        assert "changed locally" in capsys.readouterr().out
+
     def test_push_refuses_a_version_whose_file_changed_since(self, database, repository):
         create_backup(database, log=lambda *_: None)
         path = database / "README.md"

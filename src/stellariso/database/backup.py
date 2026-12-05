@@ -15,9 +15,10 @@ the object rsync (which names the objects the repository lacks), a hash of
 exactly those staged objects against their names, the object rsync itself
 (with ``--size-only``, so that an object already present is skipped and a
 truncated one repaired), and the sync of every version manifest; a
-verification is the dry run alone, and a restore pulls the objects one
-version references through ``--files-from``, checks each against its own
-name, and puts the tree in place. The sending side keeps only the manifests
+verification is the dry run alone (by size; on request by checksum,
+which reads every object on both sides), and a restore pulls the objects
+one version references through ``--files-from``, checks each against its
+own name, and puts the tree in place. The sending side keeps only the manifests
 under ``<db>/backup/`` and stages one version's objects as hard links into
 the database, so a backup costs no local space beyond the manifest. The
 tool state inside the database (``backup/``, ``export/``, ``.staging``,
@@ -423,14 +424,21 @@ def _clean_staging(database: str | Path) -> Path:
 
 
 def _object_rsync(
-    staging: Path, destination: str, *, dry_run: bool, log: Callable[[str], None]
+    staging: Path,
+    destination: str,
+    *,
+    dry_run: bool,
+    log: Callable[[str], None],
+    checksum: bool = False,
 ) -> list[str]:
     """The object rsync: a real push (progress shown) or a dry run whose
-    itemized output names every object missing or of a different size."""
+    itemized output names every object missing or of a different size —
+    or, with ``checksum``, of different content (rsync then compares
+    whole-file checksums, which reads every object on both sides)."""
     command = [
         _rsync(),
         "-a",
-        "--size-only",
+        *(["-c"] if checksum else ["--size-only"]),
         *(["-n", "-i"] if dry_run else ["--info=progress2"]),
         f"{staging / 'objects'}/",
         f"{_destination(destination)}objects/",
@@ -545,28 +553,42 @@ def push_backup(
 @dataclass
 class BackupVerifyReport:
     """The outcome of checking a version against the repository; object
-    paths are relative to the repository's ``objects/``."""
+    paths are relative to the repository's ``objects/``, paths under
+    ``changed_locally`` to the database root."""
 
     version: int
     destination: str
     objects: int = 0
     missing: list[str] = field(default_factory=list)
     size_mismatches: list[str] = field(default_factory=list)
+    checksum_mismatches: list[str] = field(default_factory=list)
+    changed_locally: list[str] = field(default_factory=list)
+    by_checksum: bool = False
     manifest_present: bool = True
 
     @property
     def ok(self) -> bool:
-        """Whether the repository holds the whole version."""
-        return self.manifest_present and not (self.missing or self.size_mismatches)
+        """Whether the repository holds the whole version, every object
+        judged."""
+        return self.manifest_present and not (
+            self.missing or self.size_mismatches or self.checksum_mismatches or self.changed_locally
+        )
 
     def summary(self) -> str:
         """A short human summary of the verification outcome."""
         status = "OK" if self.ok else "FAILED"
         text = (
             f"verify version {self.version} against {self.destination}: {status} — "
-            f"{self.objects} object(s) checked, {len(self.missing)} missing, "
+            f"{self.objects} object(s) checked{' by checksum' if self.by_checksum else ' by size'}, "
+            f"{len(self.missing)} missing, "
             f"{len(self.size_mismatches)} size mismatches"
         )
+        if self.by_checksum:
+            text += (
+                f", {len(self.checksum_mismatches)} checksum mismatches, "
+                f"{len(self.changed_locally)} not judgeable (the database's copy "
+                "changed since the version was recorded)"
+            )
         if not self.manifest_present:
             text += "; the version's manifest is not in the repository"
         return text
@@ -577,26 +599,49 @@ def verify_backup(
     destination: str,
     *,
     version: int | None = None,
+    checksum: bool = False,
     log: Callable[[str], None] = print,
 ) -> BackupVerifyReport:
-    """Check that the repository holds every object of one version at the
-    right size, and the version's manifest (a dry run of the object rsync;
-    content is checked by a restore, which hashes what it pulls)."""
+    """Check that the repository holds every object of one version, and
+    the version's manifest.
+
+    By default every object must be present at the right size (a dry run
+    of the object rsync; a restore is what checks content). With
+    ``checksum`` the dry run compares whole-file checksums instead — it
+    reads every object of the version on both sides — and an object the
+    repository holds with other bytes than the recorded sha256 is
+    reported under ``checksum_mismatches``. The staged objects are links
+    to the database's files as they are now, so an object whose local
+    file was rewritten since the version was recorded can be judged
+    against nothing: it is reported under ``changed_locally`` and fails
+    the verification without being charged to the repository.
+    """
     root = Path(database)
     number = version if version is not None else latest_version(root)
     if number is None:
         raise FileNotFoundError(f"{root} keeps no backup version; create one first")
     manifest = read_local_manifest(root, number)
-    report = BackupVerifyReport(version=number, destination=destination)
+    report = BackupVerifyReport(version=number, destination=destination, by_checksum=checksum)
     report.manifest_present = number in remote_versions(destination, log=log)
     staging = _clean_staging(root)
     try:
         _stage_objects(root, manifest, staging, log=log)
         report.objects = len({f["sha256"] for f in manifest["files"]})
-        for line in _object_rsync(staging, destination, dry_run=True, log=log):
-            name = line.split()[-1]
-            target = report.missing if "+++++++++" in line.split()[0] else report.size_mismatches
-            target.append(name)
+        lines = _object_rsync(staging, destination, dry_run=True, log=log, checksum=checksum)
+        for line in lines:
+            flags, name = line.split(maxsplit=1)
+            flags = flags[2:]  # past ">f": c checksum, s size, + absent
+            if set(flags) == {"+"}:
+                report.missing.append(name)
+            elif "s" in flags:
+                report.size_mismatches.append(name)
+            elif sha256_file(staging / "objects" / name, chunk_size=_CHUNK) == name.split("/")[-1]:
+                report.checksum_mismatches.append(name)
+            else:
+                sha = name.split("/")[-1]
+                report.changed_locally.append(
+                    next(f["path"] for f in manifest["files"] if f["sha256"] == sha)
+                )
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     log(report.summary())
