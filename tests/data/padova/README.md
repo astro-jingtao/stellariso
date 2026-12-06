@@ -17,16 +17,14 @@ Both directories fetched from the ADAC mirror's native VizieR tree
   `4c43fe832694e2041e8b71bf750772ba672cf61a44d18111adec294b079d067f`
   (121,897 B); `table5.gz` sha256
   `1c49e7d119ae2a3d96b0acd6001b642be956644dcb1cd63b1c4f25b7d90376be`
-  (132,222 B) —
-  see `.ref/recon/2026-11-10-vizier-j-a-as-106-275-padova1994.md` for
-  the full per-file list (the full sha256 values live there; the two
-  above are reproduced from it and re-verified 2026-11-12).
+  (132,222 B); the full per-file list (sizes and sha256) is the `1994`
+  release of `src/stellariso/models/padova/catalog.json`.
 - `http://vizier.nao.ac.jp/ftp/cats/J/A+AS/141/371/` (Girardi et al.
   2000, padova/2000), same verification dates;
   `isochron.dat.gz` sha256
   `635451374979c4955f3ef6a3fa1fb83eaec56b60356b7a0b1b02186b1b15d61c`
-  (2,894,512 B) — full list in
-  `.ref/recon/2026-11-10-vizier-j-a-as-141-371-padova2000.md`.
+  (2,894,512 B); the full list is the `2000` release of the same
+  catalog.
 
 ## Contents
 
