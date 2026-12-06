@@ -350,9 +350,7 @@ class PadovaAdapter(FamilyAdapter):
             f"Sources, tried in order per file: {bases}. The URL that "
             "served each file is recorded in its MANIFEST; the hosts are "
             "peers — the order is which is asked first. No upstream checksums; "
-            "sha256 computed at download (the release catalog's values "
-            "were verified identical from the ADAC tree on 2026-11-10 and "
-            "2026-11-12 and from the China-VO tree on 2026-12-03).",
+            "sha256 computed at download and recorded in the release catalog.",
         ]
         total = 0
         for release_entry in cat["releases"]:

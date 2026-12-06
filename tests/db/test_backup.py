@@ -209,7 +209,7 @@ class TestCreate:
 
 class TestHistoricalManifest:
     """A manifest recorded by a release that still wrote a `hashing` key
-    (the real repositories hold such versions) lists and pushes."""
+    lists and pushes: the read side never looks at the key."""
 
     def test_a_manifest_with_a_retired_key_still_lists(self, database, repository, capsys):
         create_backup(database, log=lambda _: None)

@@ -323,8 +323,6 @@ papers); if the URL itself must be cited, use
 
 ## Verification log
 
-- 2026-10-11: form assessed unscriptable — later shown to be an
-  artifact of stale field names (the silent-failure mode above).
 - 2026-10-14: complete-field-set protocol verified with an honest
   User-Agent; single-isochrone and 3×2 age-metallicity grid tables
   retrieved; real column vocabulary established; captured fixtures

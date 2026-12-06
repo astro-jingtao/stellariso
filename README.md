@@ -267,7 +267,7 @@ registry, verification dates, and known caveats.
   their caveats.
 - [Surveyed sources not included](docs/surveyed-sources.md) — model
   sources that were surveyed and left out (the Padova 2008 generation),
-  with the dated reachability observations behind the decision.
+  with the dated observations behind the decision.
 - [The CMD 3.9 web form](docs/parsec/cmd-form.md) — the complete wire-level
   documentation of the PARSEC isochrone form: every field, the output
   formats, and the protocol pitfalls.
