@@ -208,13 +208,14 @@ class TestCreate:
 
 
 class TestHistoricalManifest:
-    """A manifest recorded before the `hashing` field existed still lists and pushes."""
+    """A manifest recorded by a release that still wrote a `hashing` key
+    (the real repositories hold such versions) lists and pushes."""
 
-    def test_a_manifest_without_the_hashing_field_still_lists(self, database, repository, capsys):
+    def test_a_manifest_with_a_retired_key_still_lists(self, database, repository, capsys):
         create_backup(database, log=lambda _: None)
         path = database / "backup" / "versions" / "v0000001" / "manifest.json"
         manifest = json.loads(path.read_text(encoding="utf-8"))
-        del manifest["hashing"]
+        manifest["hashing"] = "quick-signature cache"
         path.write_text(json.dumps(manifest, indent=1, ensure_ascii=True) + "\n", encoding="utf-8")
         assert main(["list", str(database), "--destination", repository]) == 0
         out = capsys.readouterr().out
@@ -222,11 +223,12 @@ class TestHistoricalManifest:
         assert "hashed by" not in out
         assert main(["backup", str(database), "--destination", repository]) == 0  # v2 rides with v1
         assert remote_versions(repository, log=lambda _: None) == [1, 2]
-        assert "hashed by quick-signature cache" in capsys.readouterr().out
+        assert "hashed by" not in capsys.readouterr().out
 
 
 class TestHashingCache:
-    """`create` hashes through the same quick-signature entry as a scan."""
+    """`create` hashes through the same quick-signature entry as a scan;
+    the manifest carries the digests alone, whichever way produced them."""
 
     @staticmethod
     def _count_reads(monkeypatch) -> list[Path]:
@@ -244,13 +246,11 @@ class TestHashingCache:
 
     def test_an_unchanged_file_is_served_and_a_changed_one_is_read(self, database, monkeypatch):
         reads = self._count_reads(monkeypatch)
-        first = create_backup(database, log=lambda _: None)
-        assert first.manifest["hashing"] == "quick-signature cache"
+        create_backup(database, log=lambda _: None)
         assert len(reads) == 6  # the first recording reads every file
         assert (database / SIGNATURE_CACHE_NAME).is_file()
         reads.clear()
-        second = create_backup(database, log=lambda _: None)
-        assert second.manifest["hashing"] == "quick-signature cache"
+        create_backup(database, log=lambda _: None)
         assert reads == []  # nothing changed: one stat per file
         # a same-size rewrite with a new timestamp is seen (the mtime is pinned:
         # two writes inside one filesystem tick share an mtime)
@@ -262,28 +262,35 @@ class TestHashingCache:
         assert reads == [path]
         assert third.manifest["changes"]["paths_modified"] == ["README.md"]
         assert third.manifest["changes"]["modified"] == 1
-        assert "hashed by quick-signature cache" in third.summary()
 
     def test_no_cache_reads_every_file_and_says_so(self, database, monkeypatch):
         reads = self._count_reads(monkeypatch)
-        version = create_backup(database, cache=False, log=lambda _: None)
-        assert version.manifest["hashing"] == "full read"
+        create_backup(database, log=lambda _: None)  # a warm cache, there to be bypassed
+        reads.clear()
+        lines: list[str] = []
+        create_backup(database, cache=False, log=lines.append)
         assert len(reads) == 6
+        assert "by reading every file" in "\n".join(lines)
         assert main(["create", str(database), "--no-cache"]) == 0
-        assert read_local_manifest(database, 2)["hashing"] == "full read"
+        assert len(reads) == 12
 
     def test_both_modes_record_the_same_manifest(self, database):
         cached = create_backup(database, log=lambda _: None).manifest
-        full = create_backup(database, cache=False, log=lambda _: None).manifest
+        lines: list[str] = []
+        full = create_backup(database, cache=False, log=lines.append).manifest
+        assert "by reading every file" in "\n".join(lines)
         assert cached["files"] == full["files"]
         assert full["changes"]["unchanged"] == 6
-        assert (cached["hashing"], full["hashing"]) == ("quick-signature cache", "full read")
+        # the way the digests were obtained is no property of a version
+        volatile = {"version", "created_at", "parent", "changes"}
+        assert {k: v for k, v in cached.items() if k not in volatile} == {
+            k: v for k, v in full.items() if k not in volatile
+        }
 
     def test_a_dry_run_touches_no_cache_file(self, tmp_path):
         root = tmp_path / "db"
         _write(root / "README.md", b"# a database\n")
-        version = create_backup(root, dry_run=True, log=lambda _: None)
-        assert version.manifest["hashing"] == "quick-signature cache"
+        create_backup(root, dry_run=True, log=lambda _: None)
         assert not (root / SIGNATURE_CACHE_NAME).exists()
         assert not (root / "backup").exists()
 
@@ -291,8 +298,7 @@ class TestHashingCache:
         self, database, monkeypatch
     ):
         cache = SignatureCache(database, writable=False)
-        version = create_backup(database, cache=cache, log=lambda _: None)
-        assert version.manifest["hashing"] == "quick-signature cache"
+        create_backup(database, cache=cache, log=lambda _: None)
         # served from the instance's memory on the second pass; the file is the
         # owner's to write, so a read-only instance leaves it as it was
         reads = self._count_reads(monkeypatch)

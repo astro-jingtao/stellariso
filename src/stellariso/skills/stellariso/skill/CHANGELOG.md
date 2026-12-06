@@ -2,6 +2,11 @@
 
 Notable changes, newest first. Format: skill-forge `templates/changelog.md`.
 
+## 2026-12-07
+
+### Changed
+- A backup version's manifest no longer carries a `hashing` field. It holds each file's path, size and sha256; which way the recording produced the digests — the database's quick-signature cache, or `--no-cache` (`cache=False`) reading every file — is stated in the recording's log line and is no property of a version.
+
 ## 2026-12-05
 
 ### Added

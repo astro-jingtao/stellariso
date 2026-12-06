@@ -33,13 +33,14 @@ mode.
 Keys are relative to the database root, so moving (or renaming, or
 symlinking) the database within one machine keeps the cache valid,
 and the POSIX separators make them OS-independent: a cache written
-under one OS reads back under another. There is deliberately no
-cross-machine invalidation beyond that: an mtime-preserving copy
-(``cp -a``, ``rsync -a``, ``tar``) leaves the keys usable on the new
-machine while the content went unverified in transit, so after
-migrating a database to another machine, delete
-``signature_cache.json`` to force one full re-verify (a fresh rsync
-transfer verifies content by checksum anyway).
+under one OS reads back under another. A key says nothing about the
+bytes: a copy that keeps the modification times (``cp -a``, ``tar``,
+``mv`` onto another filesystem) reproduces every key exactly, and a
+cache copied along with it would vouch for files nobody has read on
+the new machine. After such a move, delete ``signature_cache.json``
+once, so the next scan reads every file and rebuilds the cache. A
+rename within one filesystem copies nothing and needs no such step,
+and an rsync transfer verifies each file's checksum as it goes.
 
 Two modes serve the different callers: writable (the default) —
 load, serve recorded answers, record computed ones, save when dirty;

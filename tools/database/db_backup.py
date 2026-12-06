@@ -14,8 +14,8 @@ Subcommands:
   — record a version (every file hashed, through the database's
   quick-signature cache unless ``--no-cache``) and, with ``--destination``,
   push it.
-- ``create <db> [--destination ...] [--dry-run]`` — record a version only
-  (``--destination`` is consulted for the version number only).
+- ``create <db> [--destination ...] [--dry-run] [--no-cache]`` — record a
+  version only (``--destination`` is consulted for the version number only).
 - ``push <db> --destination ... [--version N]`` — send a version's objects
   (only those not already there) and the manifests of the kept versions the
   repository then holds completely; a kept version that stays unrestorable

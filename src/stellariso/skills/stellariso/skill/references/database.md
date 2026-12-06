@@ -38,7 +38,13 @@ db = stellariso.open_database("path/to/db")  # read-only open
   conformance check, serving unchanged files' answers from
   `signature_cache.json` at the database root (one `stat` per
   unchanged file; an accelerator, never an authority — deleting the
-  file is always safe and forces one full re-verify).
+  file is always safe and forces one full re-verify). The cache keys a
+  file by its path, size and mtime, never by its bytes: after moving a
+  database with a copy that keeps the mtimes (`cp -a`, `tar`, `mv`
+  onto another filesystem), delete `signature_cache.json` once on the
+  new machine — a cache copied along would vouch for files nobody has
+  read there. A rename within one filesystem and an rsync transfer
+  need no such step.
 - `form_pause=` seconds waited after every CMD form submission
   (default 5; the service is a small public host).
 
@@ -81,6 +87,11 @@ pure-copy channel (checksums compared; conflicts reported, never
 overwritten silently). `refresh_database` regenerates the root
 inventory, README, and status report from the products present.
 
+A copy of the whole database carries `signature_cache.json` along:
+after a copy that keeps the mtimes, delete that file on the new
+machine, so its first scan reads every file (see `cache=False` under
+the build keywords).
+
 ## Backup
 
 A cold backup keeps every version of the whole database root; a
@@ -106,7 +117,7 @@ from stellariso.database.backup import (
     list_backups,
 )
 
-version = create_backup(db)  # hashed via the quick-signature cache; cache=False reads all
+version = create_backup(db)  # hashed via the quick-signature cache; cache=False reads every file
 push_backup(db, "user@host:/path/backups/stellariso/")  # sends only what the repository lacks
 restore_backup("user@host:/path/backups/stellariso/", "restored-db", version=2)
 ```
@@ -130,9 +141,9 @@ restore_backup("user@host:/path/backups/stellariso/", "restored-db", version=2)
   appears complete or not at all, and must be empty or absent.
 - Recording a version hashes through the database's quick-signature
   cache, the same entry a scan uses: an unchanged file costs one `stat`,
-  a changed one is read and recorded for the next scan. The manifest's
-  `hashing` says which mode produced its digests (`quick-signature cache`
-  or `full read`); `--no-cache` / `cache=False` reads every file.
+  a changed one is read and recorded for the next scan. `--no-cache` /
+  `cache=False` reads every file instead; the manifest carries each
+  file's sha256 alone, whichever way produced it.
 - A push hashes every object it is about to send: a file rewritten
   since its version was recorded stops the push (push that version from
   the database state that recorded it).

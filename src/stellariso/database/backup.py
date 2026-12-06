@@ -269,7 +269,6 @@ class BackupVersion:
             f"version {self.number} of {m['source']['database']}: "
             f"{m['totals']['files']} files, {m['totals']['bytes']:,} bytes, "
             f"{m['totals']['objects']} objects"
-            + (f", hashed by {m['hashing']}" if "hashing" in m else "")
         )
         changes = m.get("changes")
         if changes is None:
@@ -308,7 +307,8 @@ def _scan(
         digest = cache.sha256(path) if cache is not None else sha256_file(path, chunk_size=_CHUNK)
         files.append({"path": rel.as_posix(), "size_bytes": size, "sha256": digest})
         total += size
-    log(f"hashed {len(files)} files, {total:,} bytes, under {root}")
+    how = "through the quick-signature cache" if cache is not None else "by reading every file"
+    log(f"hashed {len(files)} files, {total:,} bytes, under {root} ({how})")
     return files, skipped, total
 
 
@@ -348,9 +348,10 @@ def create_backup(
     database's quick-signature cache
     (:mod:`stellariso.database.signature_cache`) — one ``stat`` for a file
     unchanged since it was last hashed, a full read otherwise — and
-    records what it computes for the next scan; the manifest states under
-    ``hashing`` which mode produced its digests. ``cache=False`` reads
-    every file. A dry run never writes the cache file.
+    records what it computes for the next scan. ``cache=False`` reads
+    every file. The manifest carries the digests and says nothing about
+    which of the two ways produced them. A dry run never writes the
+    cache file.
 
     The version number is one past the newest manifest held locally and,
     when ``destination`` is given, in the repository (checked for
@@ -377,7 +378,6 @@ def create_backup(
             "stellariso_version": __version__,
         },
         "parent": parent_number,
-        "hashing": "quick-signature cache" if active is not None else "full read",
         "excluded": [f"{name}/" for name in _EXCLUDED_TOP]
         + list(_EXCLUDED_FILES)
         + [f"/*{suffix}" for suffix in _LOG_SUFFIXES],

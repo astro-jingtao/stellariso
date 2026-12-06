@@ -131,29 +131,11 @@ One loop serves every family. It scans first, then per product: needs-review pro
 
 ### Verification and the quick-signature cache
 
-Every scan verifies every recorded quantity: each present part's sha256
-against its MANIFEST record, and every content-based conformance check
-the family declares (for PARSEC, the isochrone block counts come from a
-full decompressed line scan of the table). Nothing about the
-verification can be switched off — there is no rebuild-trust knob.
+Every scan verifies every recorded quantity: each present part's sha256 against its MANIFEST record, and every content-based conformance check the family declares (for PARSEC, the isochrone block counts come from a full decompressed line scan of the table). Nothing about the verification can be switched off — there is no rebuild-trust knob.
 
-What makes that affordable is the database's quick-signature cache
-(`signature_cache.json` at the root): each file's derived answers are
-keyed by its quick signature — `{path}_{size}_{mtime_ns}`, the path
-relative to the database root — so a file that has not changed since
-its last classification is classified with one `stat` instead of a
-full read. The cache is an accelerator, never an authority (the
-MANIFEST and the designs stay what verdicts are judged against);
-deleting it is always safe and forces one full re-verify, as does
-`cache=False` on `scan_database`/`build_database` (also
-`--no-cache` on the CLI tools). After moving a database between
-machines with an mtime-preserving copy, delete the cache once: the
-keys carry no cross-machine invalidation. A dry run and the transfer
-operations scan with a non-writing cache — they serve recorded answers
-but never create or update the file. Every caller obtains its cache the
-same way (`stellariso.database.signature_cache.active_cache`): the scan,
-the build, and the backup's recording of a version, which hashes every
-file of the root through the same entry.
+What makes that affordable is the database's quick-signature cache (`signature_cache.json` at the root): each file's derived answers are keyed by its quick signature — `{path}_{size}_{mtime_ns}`, the path relative to the database root — so a file that has not changed since its last classification is classified with one `stat` instead of a full read. The cache is an accelerator, never an authority (the MANIFEST and the designs stay what verdicts are judged against); deleting it is always safe and forces one full re-verify, as does `cache=False` on `scan_database`/`build_database` (also `--no-cache` on the CLI tools — the same flag on the status scan, the build, and the recording of a backup version). A dry run and the transfer operations scan with a non-writing cache — they serve recorded answers but never create or update the file. Every caller obtains its cache the same way (`stellariso.database.signature_cache.active_cache`): the scan, the build, and the backup's recording of a version, which hashes every file of the root through the same entry.
+
+**Moving a database.** A quick signature names a file by its path, its size and its modification time, never by its bytes. A copy that keeps the modification times (`cp -a`, `tar`, `mv` onto another filesystem) reproduces every key exactly; if it takes `signature_cache.json` along, every file on the new location is served from the cache without its bytes ever being read there, whatever the copy did to them. After such a move, delete the cache once: the next scan reads every file and rebuilds it. A rename within one filesystem copies nothing and needs no such step; an rsync transfer verifies each file's checksum as it goes; a tree restored from a backup has no cache to begin with (a version leaves `signature_cache.json` out).
 
 ### Status
 
@@ -263,7 +245,7 @@ A cold backup is versioned and incremental, over rsync alone. The export above m
 
 Any version the repository lists restores from the objects its manifest references, whatever later versions added or removed; a file that never changes is never sent twice. The manifests live on both sides: each version's is written under `<db>/backup/versions/` when it is recorded, and a push copies the manifests of the versions it publishes to the repository's `versions/` — a restore reads the manifest from the repository and needs none of the local ones. A version holds every file under the database root — the products with their MANIFESTs, archives and extracted content, the root artifacts, and any file of the user's beside them (a build script, a CA bundle). What it leaves out, every manifest names under `excluded` and lists by file under `skipped`: the tools' own state — `backup/`, `export/`, `.staging/`, `.restore-cache/`, `signature_cache.json` (a cache the next scan regenerates) — and the logs a run leaves directly under the root (`/*.log`, `/*.err`, `/*.out`: a redirected output stream helps no reproduction). The log patterns are anchored to the root on purpose — inside the product directories no file is ever left out, whatever its name. A symbolic link to a file is followed and comes back as a regular file; any other link is skipped and listed under `skipped`.
 
-- **backup** records a version and pushes it; **create** records only (`--dry-run` reports the version and writes nothing). Recording hashes every file of the root through the database's quick-signature cache — the same entry a scan uses (see [Verification and the quick-signature cache](#verification-and-the-quick-signature-cache)): a file unchanged since it was last hashed, by a scan, a build or an earlier version, is taken from its recorded sha256 with one `stat`; a new or changed one is read, and what is read is recorded for the next scan. The manifest states the mode under `hashing` (`quick-signature cache` or `full read`); `--no-cache` (`cache=False`) reads every file, and a dry run never writes the cache file. The version number is one past the newest manifest held locally and in the repository; a manifest is never rewritten.
+- **backup** records a version and pushes it; **create** records only (`--dry-run` reports the version and writes nothing). Recording hashes every file of the root through the database's quick-signature cache — the same entry a scan uses (see [Verification and the quick-signature cache](#verification-and-the-quick-signature-cache)): a file unchanged since it was last hashed, by a scan, a build or an earlier version, is taken from its recorded sha256 with one `stat`; a new or changed one is read, and what is read is recorded for the next scan. `--no-cache` (`cache=False`) reads every file instead; a dry run never writes the cache file. The manifest carries the sha256 values alone — which of the two ways produced them is logged by the recording and is no property of a version. The version number is one past the newest manifest held locally and in the repository; a manifest is never rewritten.
 - **push** sends the objects the repository lacks — those of the version pushed, and those of every other kept version whose bytes the database still holds — and the manifests of exactly the kept versions the repository then holds completely. A dry run of the object rsync names what is missing, and exactly those objects are hashed against their names before anything is written: the staged objects are hard links to the database's files as they are *now*, and a file rewritten since its version was recorded would otherwise be stored under the hash of its former content — an object no restore could accept — so for the version pushed the push stops instead. A kept version whose objects are neither in the repository nor in the database any more (its files changed or were removed before it was ever pushed) is reported with a NOTICE and its manifest is withheld when the repository does not hold it yet: the repository never lists a version it cannot restore, and the exit status is then 1. The send itself runs with `--size-only`: an object present is skipped, a truncated one repaired (an object's name is its content's hash); the first push sends everything, a later one only the change.
 - **verify** is the dry run alone: every object of a version present at the right size, and the manifest in the repository. It says the repository is complete, not that a disk has not flipped a bit of the same size. `--checksum` makes the dry run compare whole-file checksums instead — rsync reads every object of the version on both sides — and reports an object the repository holds with other bytes than its recorded sha256. The objects staged for the comparison are links to the database's files as they are now, so an object whose local file was rewritten since the version was recorded cannot be judged: it is listed as changed locally and fails the verification without being charged to the repository. A restore checks content in every case.
 - **restore** fetches the manifest from the repository, pulls the objects it references through `--files-from`, hashes each against its name, and only then puts the tree in place — moving the objects out of the pull cache (one copy of the bytes), or copying them with `--keep-cache` (the cache stays under `<target>/.restore-cache/` for a further restore). The tree is built in a staging directory beside the target and renamed into place at the end, so the target appears complete or not at all; a non-empty target is refused. Nothing of the database or of stellariso's state is needed on the restoring side: after the loss of the whole database, every version the repository lists restores this way (`--version` picks one; without it the newest). The restored tree keeps that version's manifest under `<target>/backup/versions/`, so the restored database is that version for the tools — `verify` checks it against the repository, and the next `create` counts its changes against it.
@@ -290,16 +272,16 @@ A family implements one `FamilyAdapter` (`stellariso.database.design`) and there
 
 | command | purpose |
 |---|---|
-| `python tools/database/build_database.py <db> [--dry-run] [--families F ...]` | build or complete a database (all families; package downloads + form submissions) |
-| `python tools/database/db_status.py <db>` | two-state status report for every family (`db_status.md`/`.json`) |
+| `python tools/database/build_database.py <db> [--dry-run] [--families F ...] [--no-cache]` | build or complete a database (all families; package downloads + form submissions) |
+| `python tools/database/db_status.py <db> [--no-cache]` | two-state status report for every family (`db_status.md`/`.json`) |
 | `python tools/database/db_transfer.py export <db> [selection]` | write an export plan under `<db>/export/<name>/` |
 | `python tools/database/db_transfer.py rsync <db> --name N --destination D [--exec]` | assemble (or run) the rsync transport |
 | `python tools/database/db_transfer.py merge <source> <target> [selection]` | import through the copy channel |
 | `python tools/database/db_transfer.py verify <db> --plan P` | check a database against a plan |
 | `python tools/database/db_transfer.py refresh <db>` | regenerate the derived root artifacts |
 | `python tools/database/db_transfer.py migrate-manifests <db> [--apply]` | rewrite every MANIFEST to clean v2 |
-| `python tools/database/db_backup.py backup <db> [--destination D] [--dry-run]` | record a version (every file hashed) and push it to the repository |
-| `python tools/database/db_backup.py create <db> [--dry-run]` | record a version only |
+| `python tools/database/db_backup.py backup <db> [--destination D] [--dry-run] [--no-cache]` | record a version (every file hashed) and push it to the repository |
+| `python tools/database/db_backup.py create <db> [--dry-run] [--no-cache]` | record a version only |
 | `python tools/database/db_backup.py push <db> --destination D [--version N]` | send a version's objects the repository lacks, and every manifest |
 | `python tools/database/db_backup.py list [<db>] [--destination D]` | the versions kept locally and in the repository |
 | `python tools/database/db_backup.py verify <db> --destination D [--version N]` | check a version against the repository (presence and size) |
