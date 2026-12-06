@@ -16,7 +16,7 @@
     "J/A+AS/106/275 z0004.pst..z05.pst: postscript print renderings of table1..table6 (duplicate format of in-scope data)"
   ],
   "format_notes": {
-    "isochrones_2000": "isochron.dat: fixed-width Lrecl 142, no comment header; one row per isochrone point, grid axes (Overshoot, Z, age) carried as columns; blocks are consecutive rows of one (Overshoot, Z, age). isochsum.dat: fixed-width Lrecl 94, characteristic points per isochrone with G1 stage labels — the companion the derived phase field requires.",
+    "isochrones_2000": "isochron.dat: fixed-width Lrecl 142, no comment header; one row per isochrone point, grid axes (Overshoot, Z, age) carried as columns; blocks are consecutive rows of one (Overshoot, Z, age). isochsum.dat: fixed-width Lrecl 94, characteristic points per isochrone with G1 stage labels — the companion the derived phase field requires. The summary carries 17 rows of two isochrones that the isochrone table does not hold (Overshoot 0, Z 0.03, log(age) 8.05 and 8.10); they match no block and take no part in the derived phase.",
     "isochrones_1994": "table1..table6: fixed-width Lrecl 106, no comment header, one file per published (Z, Y); the rows state neither composition nor release — the canonical file names carry the composition per the catalog ReadMe's file list, and ages run oldest-first within each file."
   },
   "releases": [
