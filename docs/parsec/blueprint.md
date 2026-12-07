@@ -89,7 +89,7 @@ Design and fetch order are separate. The full design fixes what the finished dat
 
 Stage totals: primary 381 cells (web 28×3, v2.0 297), secondary 90 (6 sets × 5×3) — **471 cells, 942 submissions**.
 
-**Probes** — live checks run on small submissions before the stage's bulk (run 2026-10-17; each guards an assumption the design cannot verify offline): (1) age exactly 0 on the linear grid — rejected outright by the server, so the grid starts at 10⁵ yr; (2) the 4.0 Myr endpoint — retained exactly, no amendment; (3) ω > 0 with the YBC photometry — works: full 177-isochrone table, same column layout as ω = 0, every magnitude column populated, "Rotating tracks computed with omega_i=0.30" echoed; (4) v2.0 with a non-canonical dust pair and a non-canonical `kind_LPV` — both change the delivered table (a canonical re-submission was byte-identical to the archived table, validating the comparison), so both axes stay designed for v2.0.
+**Probes** — live checks on small submissions (2026-10-17), each guarding an assumption the design cannot verify offline: (1) age exactly 0 on the linear grid — rejected outright by the server, so the grid starts at 10⁵ yr; (2) the 4.0 Myr endpoint — retained exactly, no amendment; (3) ω > 0 with the YBC photometry — works: full 177-isochrone table, same column layout as ω = 0, every magnitude column populated, "Rotating tracks computed with omega_i=0.30" echoed; (4) v2.0 with a non-canonical dust pair and a non-canonical `kind_LPV` — both change the delivered table (a canonical re-submission was byte-identical to the archived table, validating the comparison), so both axes stay designed for v2.0.
 
 ## Building and measuring progress
 

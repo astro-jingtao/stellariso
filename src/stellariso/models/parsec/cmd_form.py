@@ -13,7 +13,7 @@ output file's own ``#`` header independently echoes the release chain
 PR16"), the CMD version, and the physics switches — record both; the
 server's echo is authoritative, the payload is what was asked for.
 
-Two wire facts this layer encodes because they were learned the hard way:
+Two wire facts of this form that the layer encodes:
 
 - The payload must be the COMPLETE current field set (the one exception:
   an unchecked ``output_gzip`` is legitimately absent — the ``.cgifields``
