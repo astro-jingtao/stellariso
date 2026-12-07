@@ -4,6 +4,9 @@ Notable changes, newest first. Format: skill-forge `templates/changelog.md`.
 
 ## 2026-12-07
 
+### Added
+- A restore reports its progress: the object pull runs with rsync's `--progress`; the pull, the verification of every object against its sha256 and the placement of the files each log a line when they start and when they end (with the seconds taken), and the two loops log every 30 seconds how many objects or files are done. The backup module's default log writes each line at once, so its lines keep their order beside rsync's output when stdout is redirected to a file.
+
 ### Changed
 - A backup version's manifest no longer carries a `hashing` field. It holds each file's path, size and sha256; which way the recording produced the digests — the database's quick-signature cache, or `--no-cache` (`cache=False`) reading every file — is stated in the recording's log line and is no property of a version.
 

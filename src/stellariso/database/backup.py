@@ -17,10 +17,14 @@ exactly those staged objects against their names, the object rsync itself
 truncated one repaired), and the sync of every version manifest; a
 verification is the dry run alone (by size; on request by checksum,
 which reads every object on both sides), and a restore pulls the manifest
-and the objects one version references through ``--files-from``, checks
-each against its own name, and puts the tree in place — nothing of the
-database is needed, so any pushed version restores after the loss of the
-whole database. The sending side keeps only the manifests
+and the objects one version references through ``--files-from`` (rsync's
+own progress shown), checks each against its own name, and puts the tree
+in place — nothing of the database is needed, so any pushed version
+restores after the loss of the whole database. A restore says what it is
+doing: one line when each of its three phases starts and ends (with the
+seconds it took), and every half minute inside its loops how many objects
+or files are done — a restore of tens of gigabytes runs for minutes and
+must show that it is moving. The sending side keeps only the manifests
 under ``<db>/backup/`` and stages one version's objects as hard links into
 the database, so a backup costs no local space beyond the manifest. The
 tool state inside the database (``backup/``, ``export/``, ``.staging``,
@@ -56,6 +60,7 @@ import shutil
 import socket
 import subprocess
 import tempfile
+import time
 
 from stellariso._version import __version__
 from stellariso.database.manifest import utc_now_iso
@@ -90,6 +95,8 @@ _EXCLUDED_FILES = (SIGNATURE_CACHE_NAME,)
 #: never left out whatever its name
 _LOG_SUFFIXES = (".log", ".err", ".out")
 _CHUNK = 1 << 22
+#: seconds between two progress lines of a restore's loops
+_PROGRESS_EVERY = 30.0
 
 
 # -- small pieces -----------------------------------------------------------------
@@ -99,6 +106,12 @@ def _rsync() -> str:
     if shutil.which("rsync") is None:
         raise FileNotFoundError("rsync is not on PATH; the backup channel needs it on both ends")
     return "rsync"
+
+
+def _say(line: str) -> None:
+    """The default log: a line printed at once, so that it keeps its place
+    beside the progress an rsync child writes to the same stream."""
+    print(line, flush=True)
 
 
 def _run(command: list[str], *, log: Callable[[str], None]) -> subprocess.CompletedProcess:
@@ -198,7 +211,7 @@ def _repository_reachable(destination: str, *, log: Callable[[str], None]) -> bo
     return False
 
 
-def remote_versions(destination: str, *, log: Callable[[str], None] = print) -> list[int]:
+def remote_versions(destination: str, *, log: Callable[[str], None] = _say) -> list[int]:
     """Version numbers whose manifest the repository holds."""
     dest = _destination(destination)
     if not _repository_reachable(dest, log=log):
@@ -230,7 +243,7 @@ def remote_versions(destination: str, *, log: Callable[[str], None] = print) -> 
 
 
 def remote_manifests(
-    destination: str, versions: list[int], *, log: Callable[[str], None] = print
+    destination: str, versions: list[int], *, log: Callable[[str], None] = _say
 ) -> dict[int, dict]:
     """The manifests of the given versions, fetched from the repository with
     one rsync (every manifest is small; one connection serves them all)."""
@@ -338,7 +351,7 @@ def create_backup(
     destination: str | None = None,
     dry_run: bool = False,
     cache: bool | SignatureCache = True,
-    log: Callable[[str], None] = print,
+    log: Callable[[str], None] = _say,
 ) -> BackupVersion:
     """Record one version: hash every file, write its manifest under
     ``<db>/backup/versions/``, and (unless ``dry_run``) nothing else.
@@ -543,7 +556,7 @@ def push_backup(
     destination: str,
     *,
     version: int | None = None,
-    log: Callable[[str], None] = print,
+    log: Callable[[str], None] = _say,
 ) -> BackupPushReport:
     """Send the objects of one version and the manifests of every kept
     version the repository then holds completely.
@@ -702,7 +715,7 @@ def verify_backup(
     *,
     version: int | None = None,
     checksum: bool = False,
-    log: Callable[[str], None] = print,
+    log: Callable[[str], None] = _say,
 ) -> BackupVerifyReport:
     """Check that the repository holds every object of one version, and
     the version's manifest.
@@ -772,13 +785,57 @@ class RestoreReport:
         )
 
 
+class _Progress:
+    """How far one loop of a restore has got. The loop says so every
+    ``_PROGRESS_EVERY`` seconds — a phase of minutes must show that it is
+    still moving."""
+
+    def __init__(
+        self,
+        log: Callable[[str], None],
+        verb: str,
+        noun: str,
+        *,
+        total: int,
+        total_bytes: int,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._log = log
+        self._verb = verb
+        self._noun = noun
+        self._total = total
+        self._total_bytes = total_bytes
+        self._clock = clock
+        self._started = clock()
+        self._reported = self._started
+        self.count = 0
+        self.size = 0
+
+    def step(self, size: int) -> None:
+        """One more step is done, of ``size`` bytes."""
+        self.count += 1
+        self.size += size
+        now = self._clock()
+        if now - self._reported >= _PROGRESS_EVERY:
+            self._log(
+                f"{self._verb} {self.count} of {self._total} {self._noun} "
+                f"({self.size:,} of {self._total_bytes:,} bytes) in {self.seconds} s"
+            )
+            self._reported = now
+
+    @property
+    def seconds(self) -> int:
+        """Whole seconds since the loop started."""
+        return int(self._clock() - self._started)
+
+
 def restore_backup(
     destination: str,
     target: str | Path,
     *,
     version: int | None = None,
     keep_cache: bool = False,
-    log: Callable[[str], None] = print,
+    log: Callable[[str], None] = _say,
 ) -> RestoreReport:
     """Rebuild one version's tree under ``target`` from the repository.
 
@@ -796,6 +853,13 @@ def restore_backup(
     so the restored database is that version for the tools (``verify``
     checks it against the repository, a later ``create`` counts its
     changes against it). The target must be empty or absent.
+
+    Progress is logged: the pull runs with rsync's own ``--progress``; each
+    phase — the pull, the verification, the placement — logs a line when
+    it starts and one when it ends, with the seconds it took; and the two
+    loops log every 30 seconds how many objects or files are done. A
+    restore of tens of gigabytes runs for minutes and must show that it
+    is moving.
     """
     dest = _destination(destination)
     held = remote_versions(dest, log=log)
@@ -827,6 +891,45 @@ def restore_backup(
     return report
 
 
+def _pull(
+    dest: str,
+    listing: Path,
+    cache: Path,
+    *,
+    count: int,
+    byte_total: int,
+    log: Callable[[str], None],
+) -> None:
+    """Pull the objects named in ``listing`` into the pull cache, rsync's
+    progress shown; a line says what is coming and one how long it took.
+
+    A partial transfer (exit 23) is an object the repository lacks: the
+    verification names it, and nothing has landed yet. The progress goes
+    to stdout uncaptured; stderr is kept for the error message."""
+    command = [
+        _rsync(),
+        "-a",
+        "--progress",
+        f"--files-from={listing}",
+        f"{dest}objects/",
+        f"{cache / 'objects'}/",
+    ]
+    log(" ".join(command))
+    log(f"pulling {count} objects, {byte_total:,} bytes")
+    started = time.monotonic()
+    result = subprocess.run(
+        command,
+        check=False,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if result.returncode not in (0, 23):
+        raise RuntimeError(f"rsync failed ({result.returncode}): {result.stderr.strip()}")
+    log(f"pull finished in {int(time.monotonic() - started)} s")
+
+
 def _restore_into(
     dest: str, number: int, root: Path, *, keep_cache: bool, log: Callable[[str], None]
 ) -> RestoreReport:
@@ -847,28 +950,33 @@ def _restore_into(
     manifest = _read_manifest(cache / _version_name(number) / "manifest.json")
     files = _tree_paths(manifest)
     objects = sorted({sha for sha, _, _ in files})
+    # every file that holds an object's bytes has its size
+    size_of = {sha: size for sha, _, size in files}
+    pulled_bytes = sum(size_of.values())
     listing = cache / "objects.txt"
     listing.write_text("".join(f"{_object_rel(sha)}\n" for sha in objects), encoding="utf-8")
-    # a partial transfer (exit 23) is an object the repository lacks: the
-    # hash loop below names it, and nothing has landed yet
-    pull = [_rsync(), "-a", f"--files-from={listing}", f"{dest}objects/", f"{cache / 'objects'}/"]
-    log(" ".join(pull))
-    result = subprocess.run(pull, check=False, capture_output=True, text=True)
-    if result.returncode not in (0, 23):
-        raise RuntimeError(f"rsync failed ({result.returncode}): {result.stderr.strip()}")
+    _pull(dest, listing, cache, count=len(objects), byte_total=pulled_bytes, log=log)
 
+    log(f"verifying {len(objects)} objects against their sha256")
+    progress = _Progress(log, "verified", "objects", total=len(objects), total_bytes=pulled_bytes)
     bad = []
     for sha in objects:
         pulled = cache / _object_path(sha)
         if not pulled.is_file() or sha256_file(pulled, chunk_size=_CHUNK) != sha:
             bad.append(sha)
+        progress.step(size_of[sha])
     if bad:
         raise DataIntegrityError(
             f"{len(bad)} object(s) of version {number} are missing or fail their sha256 in "
             f"{dest} (first: {bad[0]}); nothing was restored"
         )
+    log(f"verified {len(objects)} objects in {progress.seconds} s")
 
     report = RestoreReport(version=number, target=root)
+    log(f"placing {len(files)} files")
+    progress = _Progress(
+        log, "placed", "files", total=len(files), total_bytes=sum(size for _, _, size in files)
+    )
     # an object shared by several files is copied for every use but its last,
     # which moves it out of the cache
     remaining = Counter(sha for sha, _, _ in files)
@@ -885,6 +993,8 @@ def _restore_into(
             report.moved += 1
         report.files += 1
         report.bytes += size
+        progress.step(size)
+    log(f"placed {len(files)} files in {progress.seconds} s")
     # the restored database is that version for the tools: its manifest is
     # kept where a recording would have written it (tool state, never part
     # of a version)
@@ -903,7 +1013,7 @@ def list_backups(
     database: str | Path | None = None,
     destination: str | None = None,
     *,
-    log: Callable[[str], None] = print,
+    log: Callable[[str], None] = _say,
 ) -> str:
     """A human listing of the versions kept locally and in the repository."""
     lines = []

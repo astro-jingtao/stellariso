@@ -139,6 +139,10 @@ restore_backup("user@host:/path/backups/stellariso/", "restored-db", version=2)
   fault. A restore hashes every object it pulls before anything lands, builds
   the tree beside the target, and renames it into place — the target
   appears complete or not at all, and must be empty or absent.
+- A restore reports its progress: the pull shows rsync's `--progress`;
+  each phase (pull, verification, placement) logs a line when it starts
+  and when it ends, with the seconds it took; the two loops log every
+  30 seconds how many objects or files are done.
 - Recording a version hashes through the database's quick-signature
   cache, the same entry a scan uses: an unchanged file costs one `stat`,
   a changed one is read and recorded for the next scan. `--no-cache` /

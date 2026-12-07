@@ -28,9 +28,9 @@ Subcommands:
   restore always checks content).
 - ``restore --destination ... --target <dir> [--version N] [--keep-cache]``
   — rebuild a version's tree from the repository into an empty directory,
-  hashing every object against its name first; nothing of the database is
-  needed, and the restored tree keeps the version's manifest under
-  ``backup/``.
+  hashing every object against its name first and reporting its progress
+  throughout; nothing of the database is needed, and the restored tree
+  keeps the version's manifest under ``backup/``.
 """
 
 from __future__ import annotations

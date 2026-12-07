@@ -11,14 +11,17 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
+import sys
 
 import pytest
 from tools.database.db_backup import main
 
 from stellariso.database.backup import (
     _object_path,
+    _Progress,
     _stage_objects,
     create_backup,
     list_backups,
@@ -484,6 +487,37 @@ class TestPushAndVerify:
         )
 
 
+class TestProgress:
+    def test_a_loop_reports_when_the_interval_has_elapsed_not_every_step(self):
+        """A loop reports itself by time: nothing before the interval is
+        up whatever the count, one line when it is, however many steps
+        fell inside it."""
+        now = [0.0]
+        lines: list[str] = []
+        progress = _Progress(
+            lines.append, "verified", "objects", total=10, total_bytes=100, clock=lambda: now[0]
+        )
+        for _ in range(4):
+            progress.step(10)
+        assert lines == []
+        now[0] = 20.0
+        progress.step(10)
+        assert lines == []
+        now[0] = 30.0
+        progress.step(10)
+        assert lines == ["verified 6 of 10 objects (60 of 100 bytes) in 30 s"]
+        now[0] = 45.0
+        progress.step(10)
+        progress.step(10)
+        assert len(lines) == 1  # 15 s after the last line: not yet
+        now[0] = 59.9
+        progress.step(10)
+        assert len(lines) == 1
+        now[0] = 60.0
+        progress.step(10)
+        assert lines[-1] == "verified 10 of 10 objects (100 of 100 bytes) in 60 s"
+
+
 class TestRestore:
     def test_rebuilds_the_tree_without_any_local_state(self, database, repository, tmp_path):
         create_backup(database, log=lambda _: None)
@@ -604,6 +638,58 @@ class TestRestore:
         with pytest.raises(FileNotFoundError, match="holds no version"):
             restore_backup(f"{empty}/", tmp_path / "elsewhere", log=lambda _: None)
 
+    def test_reports_each_phase(self, database, repository, tmp_path):
+        """Each phase of a restore says when it starts and when it ends;
+        the pull shows rsync's own progress."""
+        version = create_backup(database, log=lambda _: None)
+        push_backup(database, repository, log=lambda _: None)
+        files = version.manifest["files"]
+        objects = {f["sha256"]: f["size_bytes"] for f in files}
+        tree_bytes = sum(f["size_bytes"] for f in files)
+        lines: list[str] = []
+        target = tmp_path / "restored"
+        restore_backup(repository, target, log=lines.append)
+        commands = [line for line in lines if line.startswith("rsync ")]
+        assert ["--progress" in command.split() for command in commands] == [False, True]
+        phases = [re.sub(r"in \d+ s$", "in N s", line) for line in lines if line not in commands]
+        assert phases == [
+            f"pulling {len(objects)} objects, {sum(objects.values()):,} bytes",
+            "pull finished in N s",
+            f"verifying {len(objects)} objects against their sha256",
+            f"verified {len(objects)} objects in N s",
+            f"placing {len(files)} files",
+            f"placed {len(files)} files in N s",
+            f"restored version 1 to {target}: {len(files)} files, {tree_bytes:,} bytes "
+            f"({len(objects)} objects moved into place, 1 copied)",
+        ]
+
+    def test_a_long_loop_says_how_far_it_has_got(self, database, repository, tmp_path, monkeypatch):
+        """A loop of minutes reports its count and its bytes while it runs:
+        with the interval at zero every step is reported."""
+        version = create_backup(database, log=lambda _: None)
+        push_backup(database, repository, log=lambda _: None)
+        files = version.manifest["files"]
+        objects = {f["sha256"]: f["size_bytes"] for f in files}
+        monkeypatch.setattr("stellariso.database.backup._PROGRESS_EVERY", 0.0)
+        lines: list[str] = []
+        restore_backup(repository, tmp_path / "restored", log=lines.append)
+        beats = [line for line in lines if " of " in line]
+        assert [re.sub(r" \(.*", "", line) for line in beats] == [
+            *(f"verified {n} of {len(objects)} objects" for n in range(1, len(objects) + 1)),
+            *(f"placed {n} of {len(files)} files" for n in range(1, len(files) + 1)),
+        ]
+        assert re.fullmatch(
+            rf"verified {len(objects)} of {len(objects)} objects "
+            rf"\({sum(objects.values()):,} of {sum(objects.values()):,} bytes\) in \d+ s",
+            beats[len(objects) - 1],
+        )
+        assert re.fullmatch(
+            rf"placed {len(files)} of {len(files)} files "
+            rf"\({sum(f['size_bytes'] for f in files):,} of "
+            rf"{sum(f['size_bytes'] for f in files):,} bytes\) in \d+ s",
+            beats[-1],
+        )
+
     def test_sweeps_the_staging_of_an_interrupted_restore(self, database, repository, tmp_path):
         create_backup(database, log=lambda *_: None)
         push_backup(database, repository, log=lambda *_: None)
@@ -684,3 +770,44 @@ class TestTool:
         assert "restored version 1" in out
         assert main(["list", str(database), "--destination", repository]) == 0
         assert "1 version(s)" in capsys.readouterr().out
+
+    def test_the_log_keeps_its_place_beside_rsyncs_output_in_a_redirect(
+        self, database, repository, tmp_path, monkeypatch
+    ):
+        """Run with its output redirected to a file or a pipe, the restore's
+        own lines interleave in order with what rsync prints: every line
+        is written out before the next command starts; none waits in
+        Python's output buffer until the end."""
+        create_backup(database, log=lambda _: None)
+        push_backup(database, repository, log=lambda _: None)
+        # an rsync that says when it has run
+        wrapper = tmp_path / "bin" / "rsync"
+        wrapper.parent.mkdir()
+        wrapper.write_text(
+            f'#!/bin/sh\n{shutil.which("rsync")} "$@"\necho "rsync has run"\n', encoding="utf-8"
+        )
+        wrapper.chmod(0o755)
+        monkeypatch.setenv("PATH", f"{wrapper.parent}{os.pathsep}{os.environ['PATH']}")
+        script = Path(main.__code__.co_filename)
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "restore",
+                "--destination",
+                repository,
+                "--target",
+                str(tmp_path / "restored"),
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        assert result.returncode == 0, result.stderr
+        lines = [line for line in result.stdout.replace("\r", "\n").splitlines() if line.strip()]
+        tags = {"pulling ": "pulling", "pull finished": "pull done", "rsync has run": "rsync"}
+        marks = [tag for line in lines for prefix, tag in tags.items() if line.startswith(prefix)]
+        assert marks == ["pulling", "rsync", "pull done"]
+        assert _restored(tmp_path / "restored") == _backed_up(database)
