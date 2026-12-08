@@ -88,7 +88,8 @@ _SHA256 = re.compile(r"[0-9a-f]{64}")
 #: the backup's own state, the transfer plans and the merge staging inside
 #: the database root — tool state, never data
 _EXCLUDED_TOP = ("backup", "export", ".staging", ".restore-cache")
-#: a cache the first scan regenerates
+#: a cache directly under the root that the first scan regenerates;
+#: anchored to the root on purpose — a product file is never left out
 _EXCLUDED_FILES = (SIGNATURE_CACHE_NAME,)
 #: a redirected output stream of a run, directly under the root: it helps
 #: no reproduction. Anchored to the root on purpose — a product file is
@@ -310,7 +311,7 @@ def _scan(
             continue
         if not path.is_file():
             continue
-        if rel.as_posix() in _EXCLUDED_FILES or path.name in _EXCLUDED_FILES:
+        if rel.as_posix() in _EXCLUDED_FILES:
             skipped.append(f"{rel.as_posix()} (cache)")
             continue
         if len(rel.parts) == 1 and path.suffix in _LOG_SUFFIXES:

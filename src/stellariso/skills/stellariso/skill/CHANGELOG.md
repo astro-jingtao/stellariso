@@ -2,6 +2,11 @@
 
 Notable changes, newest first. Format: skill-forge `templates/changelog.md`.
 
+## 2026-12-08
+
+### Fixed
+- Backup version recording excludes `signature_cache.json` only at the database root; a file of the same name inside a product directory or subdirectory is backed up as documented.
+
 ## 2026-12-07
 
 ### Added

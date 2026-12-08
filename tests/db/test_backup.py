@@ -90,7 +90,7 @@ def _backed_up(database: Path) -> dict[str, str]:
         path: sha
         for path, sha in _tree(database).items()
         if path.split("/")[0] not in {"backup", "export", ".staging"}
-        and not path.endswith("signature_cache.json")
+        and path != SIGNATURE_CACHE_NAME
         and not ("/" not in path and path.endswith((".log", ".err", ".out")))
     }
 
@@ -164,6 +164,22 @@ class TestCreate:
         } <= set(paths)
         assert "notes/run.log" in paths
         assert not {p for p in paths if "/" not in p and p.endswith((".log", ".err", ".out"))}
+
+    def test_only_the_root_signature_cache_stays_out(self, database):
+        """`signature_cache.json` is excluded only directly under the root;
+        a file of that name inside a product or subdirectory is backed up."""
+        product_file = database / "padova" / "1994" / "vizier_tables" / SIGNATURE_CACHE_NAME
+        nested_file = database / "notes" / SIGNATURE_CACHE_NAME
+        _write(product_file, b'{"product": true}\n')
+        _write(nested_file, b'{"nested": true}\n')
+        manifest = create_backup(database, log=lambda _: None).manifest
+        paths = {f["path"] for f in manifest["files"]}
+        assert SIGNATURE_CACHE_NAME not in paths
+        assert "padova/1994/vizier_tables/signature_cache.json" in paths
+        assert "notes/signature_cache.json" in paths
+        assert [s for s in manifest["skipped"] if s.endswith("(cache)")] == [
+            "signature_cache.json (cache)"
+        ]
 
     def test_dry_run_writes_nothing(self, database):
         version = create_backup(database, dry_run=True, log=lambda _: None)
