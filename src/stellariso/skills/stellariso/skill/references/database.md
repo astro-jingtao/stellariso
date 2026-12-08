@@ -142,7 +142,7 @@ restore_backup("user@host:/path/backups/stellariso/", "restored-db", version=2)
   every object it pulls before anything lands, builds
   the tree beside the target, and renames it into place — the target
   appears complete or not at all, and must be empty or absent.
-- Long-running database phases — backup `create` hashing, `push` pre-send sha256 checks and transfers, `verify --checksum` (streaming itemized progress plus 30-second heartbeats), `restore` pull/verification/placement, `scan_database` (`db_status.py --stdout` routes progress to `stderr`), `export --checksums all`, `verify_transfer`, `merge_database`, archive downloads, and extraction — log phase start/end lines with elapsed seconds and 30-second progress lines (including mid-file progress on multi-gigabyte files), flushed immediately.
+- Long-running database phases — backup `create` hashing, `push` pre-send sha256 checks and transfers, `verify --checksum` (streaming itemized progress plus 30-second heartbeats), `restore` pull/verification/placement, `scan_database` (`db_status.py --stdout` routes progress to `stderr`), `export --checksums all`, `verify_transfer`, `merge_database`, archive downloads, and extraction — log phase start/end lines with elapsed seconds and 30-second progress lines (including mid-file progress on multi-gigabyte files), flushed immediately. `log=None` on any of these functions turns the reporting off, the progress rsync itself prints included; return values, exceptions and warnings are unchanged.
 - Recording a version hashes through the database's quick-signature
   cache, the same entry a scan uses: an unchanged file costs one `stat`,
   a changed one is read and recorded for the next scan. `--no-cache` /

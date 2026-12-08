@@ -18,7 +18,7 @@ from stellariso._version import __version__
 from stellariso.database.core import Database
 from stellariso.database.manifest import utc_now_iso
 from stellariso.database.scan import render_markdown, report_json, scan_database
-from stellariso.progress import say
+from stellariso.progress import reporter, say
 from stellariso.registry.docs import render_documentation
 
 __all__ = ["refresh_database", "write_inventory"]
@@ -101,7 +101,7 @@ def write_inventory(root: Path) -> None:
         _f.write(render_documentation())
 
 
-def refresh_database(database: str | Path, *, log: Callable[[str], None] = say) -> None:
+def refresh_database(database: str | Path, *, log: Callable[[str], None] | None = say) -> None:
     """Regenerate every database-root derived artifact from the products.
 
     The inventory (database.json), the human README, the mapping
@@ -110,7 +110,9 @@ def refresh_database(database: str | Path, *, log: Callable[[str], None] = say) 
     directories — the receiving end of any transfer runs this once
     after the data lands. A database is openable without it (a partial
     copy is a legal database); this only refreshes the derived view.
+    ``log=None`` turns the reporting off.
     """
+    log = reporter(log)
 
     root = Path(database)
     if not root.is_dir():

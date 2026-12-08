@@ -4,6 +4,9 @@ Notable changes, newest first. Format: skill-forge `templates/changelog.md`.
 
 ## 2026-12-09
 
+### Added
+- `log=None` turns the reporting off on every function that takes a `log`: the backup's `create_backup`, `push_backup`, `verify_backup`, `restore_backup`, `list_backups`, `remote_versions` and `remote_manifests`; `scan_database`, `build_database`, `refresh_database`, `upgrade_manifests`; and `merge_database`, `export_database`, `verify_transfer` and `run_rsync`. The progress rsync itself prints for a push, for a restore's pull and for the export transport is switched off with it; return values, exceptions and warnings are unchanged. Before, only `download_file` and the archive extraction accepted `None`; elsewhere a `None` log raised `TypeError` at its first line.
+
 ### Fixed
 - `db_backup.py verify` (and `verify_backup`) reported a file rewritten to another size since its version was recorded as a size mismatch of the repository. Both verifications — by size and by `--checksum` — now list it as changed locally (not judgeable); an object the repository holds at another size than the version recorded is still reported as a size mismatch.
 

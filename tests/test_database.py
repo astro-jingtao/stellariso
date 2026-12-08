@@ -190,6 +190,17 @@ class TestBuildDatabase:
         assert "vvcrit0.4_full_isos" in out
         assert "archive missing" in out
 
+    def test_log_none_builds_the_same_and_reports_nothing(self, fake_env, capsys):
+        session, db_path = fake_env
+        build_database(db_path, models=["mist"], session=session, log=None)
+        assert len(open_database(db_path).products) == 2
+        assert capsys.readouterr().out == ""
+        # a dry run's plan is its log: off means nothing is printed either
+        plan = db_path.parent / "plan"
+        assert build_database(plan, dry_run=True, log=None) is None
+        assert not plan.exists()
+        assert capsys.readouterr().out == ""
+
     def test_manual_family_fails_loudly(self, tmp_path):
         class ManualAdapter(FamilyAdapter):
             family = "manualsrc"
@@ -434,7 +445,7 @@ class TestFormProducts:
     (tests/parsec/test_build.py covers the cell behavior itself; these
     pin the dispatch and the dry-run plan)."""
 
-    def test_build_submits_through_the_adapter(self, tmp_path, monkeypatch):
+    def test_build_submits_through_the_adapter(self, tmp_path, monkeypatch, capsys):
 
         cell = bp.Cell(set=bp.TRACK_SETS["v1.2S_COLIBRI_web"], mh=0.0, omega=0.0)
         adapter = ParsecAdapter()
@@ -445,10 +456,12 @@ class TestFormProducts:
             lambda self: iter([adapter._design_of_cell(cell)]),
         )
         monkeypatch.setattr(ParsecAdapter, "fetch_client", lambda self, session=None: client)
-        db = build_database(tmp_path / "db", models=["parsec"], form_pause=0.0)
+        # the log is off: the submissions still run, nothing is printed
+        db = build_database(tmp_path / "db", models=["parsec"], form_pause=0.0, log=None)
         assert len(client.submissions) == 2  # both age grids, log first
         assert client.submissions[0]["isoc_isagelog"] == "1"
         assert len(db.products) == 1
+        assert capsys.readouterr().out == ""
         directory = tmp_path / "db" / "parsec" / cell.set.key / cell.label
         assert (directory / "output.dat").exists()
         assert (directory / "output_linear.dat").exists()

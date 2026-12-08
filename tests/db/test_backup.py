@@ -890,6 +890,57 @@ class TestRestore:
         assert not (tmp_path / ".restored.restoring").exists()
 
 
+class TestLogOff:
+    """``log=None`` turns the reporting off: none of the tool's lines, and
+    none of the progress rsync prints for a push or a pull."""
+
+    def test_no_line_at_all_from_any_entry_point(self, database, repository, tmp_path, capfd):
+        version = create_backup(database, log=None)
+        assert version.number == 1
+        report = push_backup(database, repository, log=None)
+        assert (report.version, report.objects_sent, report.unrestorable) == (1, 5, [])
+        for checksum in (False, True):
+            assert verify_backup(database, repository, checksum=checksum, log=None).ok
+        assert restore_backup(repository, tmp_path / "restored", log=None).files == 6
+        assert _restored(tmp_path / "restored") == _backed_up(database)
+        assert "version 1" in list_backups(database, repository, log=None)
+        assert remote_versions(repository, log=None) == [1]
+        assert remote_manifests(repository, [1], log=None)[1]["version"] == 1
+        captured = capfd.readouterr()  # the file descriptors too: rsync writes to them
+        assert (captured.out, captured.err) == ("", "")
+
+    def test_the_findings_do_not_depend_on_the_log(self, database, repository):
+        """A call's report carries the same findings whether or not
+        anything was logged."""
+        create_backup(database, log=None)
+        push_backup(database, repository, log=None)
+        first = read_local_manifest(database, 1)["files"][0]["sha256"]
+        Path(repository, _object_path(first)).unlink()
+        quiet = verify_backup(database, repository, log=None)
+        lines: list[str] = []
+        loud = verify_backup(database, repository, log=lines.append)
+        assert (quiet.ok, quiet.missing) == (loud.ok, loud.missing)
+        assert quiet.missing == [f"{first[:2]}/{first}"]
+        assert lines
+
+    def test_an_unlistable_repository_still_raises(self, tmp_path):
+        with pytest.raises(NotADirectoryError, match="not reachable"):
+            remote_versions(f"{tmp_path / 'missing'}/", log=None)
+
+    def test_only_none_silences_rsyncs_own_progress(self, database, repository, capfd):
+        """A caller's log callable receives the tool's lines and leaves the
+        rest as it is: rsync still prints the progress of a push, which
+        ``log=None`` switches off too."""
+        create_backup(database, log=lambda _: None)
+        push_backup(database, repository, log=lambda _: None)
+        assert capfd.readouterr().out  # rsync's own lines, on the file descriptor
+        _write(database / "new.txt", b"new")
+        create_backup(database, log=lambda _: None)
+        push_backup(database, repository, log=None)
+        captured = capfd.readouterr()
+        assert (captured.out, captured.err) == ("", "")
+
+
 class TestTool:
     def test_the_whole_flow_over_the_remote_protocol(self, database, tmp_path, monkeypatch):
         # rsync speaks its remote protocol to a shell that runs the command

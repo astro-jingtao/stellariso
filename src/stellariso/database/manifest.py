@@ -48,7 +48,7 @@ import json
 from pathlib import Path
 
 from stellariso.exceptions import ManifestError
-from stellariso.progress import say
+from stellariso.progress import reporter, say
 
 __all__ = [
     "SCHEMA",
@@ -299,7 +299,7 @@ def upgrade_manifests(
     database: str | Path,
     *,
     dry_run: bool = False,
-    log: Callable[[str], None] = say,
+    log: Callable[[str], None] | None = say,
 ) -> ManifestUpgradeReport:
     """Rewrite every product MANIFEST of a database to clean v2.
 
@@ -314,8 +314,10 @@ def upgrade_manifests(
     The losslessness of each rewrite is verified mechanically: the
     normalized view of the written form must equal the normalized view
     of the original. ``dry_run=True`` computes and reports everything
-    but writes nothing.
+    but writes nothing. ``log=None`` turns the reporting off; the report
+    carries every refusal either way.
     """
+    log = reporter(log)
     root = Path(database)
     report = ManifestUpgradeReport(database=root, dry_run=dry_run)
     for manifest_path in sorted(root.glob("*/*/*/MANIFEST.json")):

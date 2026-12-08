@@ -6,10 +6,35 @@ from collections.abc import Callable
 import sys
 import time
 
-__all__ = ["PROGRESS_EVERY", "Progress", "say", "say_err"]
+__all__ = [
+    "PROGRESS_EVERY",
+    "Progress",
+    "discard",
+    "is_off",
+    "reporter",
+    "say",
+    "say_err",
+]
 
 #: seconds between mid-loop progress lines
 PROGRESS_EVERY: float = 30.0
+
+
+def discard(line: str) -> None:
+    """The log that says nothing: what a caller selects with ``log=None``."""
+
+
+def reporter(log: Callable[[str], None] | None) -> Callable[[str], None]:
+    """The callable to log with: ``log`` itself, or :func:`discard` when the
+    caller passed ``None`` and turned the reporting off."""
+    return discard if log is None else log
+
+
+def is_off(log: Callable[[str], None] | None) -> bool:
+    """Whether the reporting is off: ``log`` is ``None`` or the discard a
+    ``log=None`` caller selected — a child process's own progress then goes
+    nowhere too."""
+    return log is None or log is discard
 
 
 def say(line: str) -> None:

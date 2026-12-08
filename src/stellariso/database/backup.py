@@ -24,7 +24,9 @@ restores after the loss of the whole database. Every long phase —
 hashing a version's files, pre-send sha256 checks, object pushes and
 pulls, checksum verifications, and restore verification and placement —
 reports when it starts and ends (with elapsed seconds) and logs periodic
-progress every half minute inside loops and streams. The sending side keeps only the manifests
+progress every half minute inside loops and streams; every function takes
+``log=None`` to turn that reporting off, errors and warnings excepted. The
+sending side keeps only the manifests
 under ``<db>/backup/`` and stages one version's objects as hard links into
 the database, so a backup costs no local space beyond the manifest. The
 tool state inside the database (``backup/``, ``export/``, ``.staging``,
@@ -71,7 +73,7 @@ from stellariso.database.signature_cache import SIGNATURE_CACHE_NAME, SignatureC
 from stellariso.exceptions import DataIntegrityError
 from stellariso.integrity import sha256_file
 import stellariso.progress as progress_mod
-from stellariso.progress import Progress, say
+from stellariso.progress import Progress, is_off, reporter, say
 
 __all__ = [
     "BackupPushReport",
@@ -209,9 +211,11 @@ def _repository_reachable(destination: str, *, log: Callable[[str], None]) -> bo
     return False
 
 
-def remote_versions(destination: str, *, log: Callable[[str], None] = say) -> list[int]:
-    """Version numbers whose manifest the repository holds."""
+def remote_versions(destination: str, *, log: Callable[[str], None] | None = say) -> list[int]:
+    """Version numbers whose manifest the repository holds. ``log=None``
+    turns the reporting off."""
     dest = _destination(destination)
+    log = reporter(log)
     if not _repository_reachable(dest, log=log):
         raise NotADirectoryError(
             f"{destination} is not reachable by rsync; a new repository directory has to be "
@@ -241,12 +245,17 @@ def remote_versions(destination: str, *, log: Callable[[str], None] = say) -> li
 
 
 def remote_manifests(
-    destination: str, versions: list[int], *, log: Callable[[str], None] = say
+    destination: str,
+    versions: list[int],
+    *,
+    log: Callable[[str], None] | None = say,
 ) -> dict[int, dict]:
     """The manifests of the given versions, fetched from the repository with
-    one rsync (every manifest is small; one connection serves them all)."""
+    one rsync (every manifest is small; one connection serves them all).
+    ``log=None`` turns the reporting off."""
     if not versions:
         return {}
+    log = reporter(log)
     dest = _destination(destination)
     with tempfile.TemporaryDirectory(prefix="stellariso-backup-") as tmp:
         target = Path(tmp) / "versions"
@@ -364,7 +373,7 @@ def create_backup(
     destination: str | None = None,
     dry_run: bool = False,
     cache: bool | SignatureCache = True,
-    log: Callable[[str], None] = say,
+    log: Callable[[str], None] | None = say,
 ) -> BackupVersion:
     """Record one version: hash every file, write its manifest under
     ``<db>/backup/versions/``, and (unless ``dry_run``) nothing else.
@@ -382,8 +391,9 @@ def create_backup(
     The version number is one past the newest manifest held locally and,
     when ``destination`` is given, in the repository (checked for
     reachability before anything is read). Nothing is sent here;
-    ``push_backup`` does that.
+    ``push_backup`` does that. ``log=None`` turns the reporting off.
     """
+    log = reporter(log)
     root = Path(database)
     if not root.is_dir():
         raise NotADirectoryError(f"{root} is not a database directory")
@@ -680,7 +690,8 @@ def _object_rsync(
     log(" ".join(command))
     if not dry_run:
         started = time.monotonic()
-        subprocess.run(command, check=True)
+        # rsync's own --progress (stdout) is reporting too: nowhere when off
+        subprocess.run(command, check=True, stdout=subprocess.DEVNULL if is_off(log) else None)
         log(f"push finished in {int(time.monotonic() - started)} s")
         return []
     result = subprocess.run(command, check=False, capture_output=True, text=True)
@@ -742,7 +753,7 @@ def push_backup(
     destination: str,
     *,
     version: int | None = None,
-    log: Callable[[str], None] = say,
+    log: Callable[[str], None] | None = say,
 ) -> BackupPushReport:
     """Send the objects of one version and the manifests of every kept
     version the repository then holds completely.
@@ -760,8 +771,10 @@ def push_backup(
     sent again; one of a different size is re-sent (a truncated object is
     repaired, since an object's name is its content's hash). A version
     number the repository already holds with another manifest — another
-    database's — is refused rather than overwritten.
+    database's — is refused rather than overwritten. ``log=None`` turns the
+    reporting off, the progress rsync prints for the send included.
     """
+    log = reporter(log)
     root = Path(database)
     manifests = {n: read_local_manifest(root, n) for n in local_versions(root)}
     number = version if version is not None else max(manifests, default=None)
@@ -772,7 +785,7 @@ def push_backup(
     dest = _destination(destination)
     # never rewrite a manifest the repository already holds
     held = [n for n in manifests if n in remote_versions(dest, log=log)]
-    in_repository = remote_manifests(dest, held, log=lambda _: None)
+    in_repository = remote_manifests(dest, held, log=None)
     foreign = [n for n in held if in_repository[n] != manifests[n]]
     if number in foreign:
         raise FileExistsError(
@@ -906,7 +919,7 @@ def verify_backup(
     *,
     version: int | None = None,
     checksum: bool = False,
-    log: Callable[[str], None] = say,
+    log: Callable[[str], None] | None = say,
 ) -> BackupVerifyReport:
     """Check that the repository holds every object of one version, and
     the version's manifest.
@@ -922,8 +935,10 @@ def verify_backup(
     against nothing: by its size when the rewrite changed the size (both
     modes), by its content when it did not (``checksum`` only). It is
     reported under ``changed_locally`` and fails the verification without
-    being charged to the repository.
+    being charged to the repository. ``log=None`` turns the reporting off;
+    the report carries every finding either way.
     """
+    log = reporter(log)
     root = Path(database)
     number = version if version is not None else latest_version(root)
     if number is None:
@@ -1010,7 +1025,7 @@ def restore_backup(
     *,
     version: int | None = None,
     keep_cache: bool = False,
-    log: Callable[[str], None] = say,
+    log: Callable[[str], None] | None = say,
 ) -> RestoreReport:
     """Rebuild one version's tree under ``target`` from the repository.
 
@@ -1034,8 +1049,10 @@ def restore_backup(
     it starts and one when it ends, with the seconds it took; and the two
     loops log every 30 seconds how many objects or files are done. A
     restore of tens of gigabytes runs for minutes and must show that it
-    is moving.
+    is moving. ``log=None`` turns all of it off, the progress rsync prints
+    for the pull included.
     """
+    log = reporter(log)
     dest = _destination(destination)
     held = remote_versions(dest, log=log)
     if version is not None and version not in held:
@@ -1080,7 +1097,8 @@ def _pull(
 
     A partial transfer (exit 23) is an object the repository lacks: the
     verification names it, and nothing has landed yet. The progress goes
-    to stdout uncaptured; stderr is kept for the error message."""
+    to stdout uncaptured — nowhere when the reporting is off; stderr is
+    kept for the error message."""
     command = [
         _rsync(),
         "-a",
@@ -1095,6 +1113,7 @@ def _pull(
     result = subprocess.run(
         command,
         check=False,
+        stdout=subprocess.DEVNULL if is_off(log) else None,
         stderr=subprocess.PIPE,
         text=True,
         encoding="utf-8",
@@ -1192,9 +1211,11 @@ def list_backups(
     database: str | Path | None = None,
     destination: str | None = None,
     *,
-    log: Callable[[str], None] = say,
+    log: Callable[[str], None] | None = say,
 ) -> str:
-    """A human listing of the versions kept locally and in the repository."""
+    """A human listing of the versions kept locally and in the repository
+    (``log=None`` turns the reporting off)."""
+    log = reporter(log)
     lines = []
     if database is not None:
         numbers = local_versions(database)
@@ -1206,7 +1227,7 @@ def list_backups(
     if destination is not None:
         numbers = remote_versions(destination, log=log)
         lines.append(f"{destination}: {len(numbers)} version(s)")
-        manifests = remote_manifests(destination, numbers, log=lambda _: None)
+        manifests = remote_manifests(destination, numbers, log=None)
         lines.extend(
             "  " + BackupVersion(number, None, manifests[number]).summary() for number in numbers
         )

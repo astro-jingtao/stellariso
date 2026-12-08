@@ -52,7 +52,7 @@ from stellariso.database.scan import DatabaseReport, ProductScan, scan_database
 from stellariso.database.signature_cache import SignatureCache
 from stellariso.exceptions import ManifestError
 from stellariso.integrity import sha256_file
-from stellariso.progress import Progress, say
+from stellariso.progress import Progress, is_off, reporter, say
 
 __all__ = [
     "ExportResult",
@@ -384,7 +384,7 @@ def merge_database(
     target: str | Path,
     criteria: SelectionCriteria | None = None,
     *,
-    log: Callable[[str], None] = say,
+    log: Callable[[str], None] | None = say,
 ) -> MergeReport:
     """Import one local database (or partial copy) into another.
 
@@ -393,7 +393,9 @@ def merge_database(
     complete matching products part by part, everything already
     present stays. Conflicts and review cases are recorded, not
     resolved. Derived root artifacts are regenerated afterwards.
+    ``log=None`` turns the reporting off.
     """
+    log = reporter(log)
     source = Path(source)
     target = Path(target)
     if not source.is_dir():
@@ -558,7 +560,7 @@ def export_database(
     name: str = "selection",
     *,
     checksums: str = "recorded",
-    log: Callable[[str], None] = say,
+    log: Callable[[str], None] | None = say,
 ) -> ExportResult:
     """Write a selection of one database to ``<db>/export/<name>/``.
 
@@ -569,8 +571,9 @@ def export_database(
     completeness condition. Shas come from the MANIFESTs as recorded;
     ``checksums="all"`` hashes the unrecorded files too (the extracted
     content), making the plan end-to-end verifiable at the cost of
-    reading every selected byte.
+    reading every selected byte. ``log=None`` turns the reporting off.
     """
+    log = reporter(log)
     root = Path(database)
     if not root.is_dir():
         raise NotADirectoryError(f"{root} is not a database directory")
@@ -687,14 +690,16 @@ def verify_transfer(
     database: str | Path,
     plan_path: str | Path,
     *,
-    log: Callable[[str], None] = say,
+    log: Callable[[str], None] | None = say,
 ) -> VerifyReport:
     """Check every recorded file of an export plan against a database.
 
     Files the plan carries a sha for are hashed; the rest (extracted
     content exported without ``checksums="all"``) are checked for
-    presence and size. Progress is reported via ``log``.
+    presence and size. Progress is reported via ``log``; ``log=None``
+    turns it off, the report carries every finding either way.
     """
+    log = reporter(log)
     root = Path(database)
     plan = json.loads(Path(plan_path).read_text(encoding="utf-8"))
     report = VerifyReport(database=root, plan_path=Path(plan_path))
@@ -744,9 +749,10 @@ def run_rsync(
     export_dir: str | Path,
     destination: str,
     *,
-    log: Callable[[str], None] = say,
+    log: Callable[[str], None] | None = say,
 ) -> None:
-    """Execute the rsync transport (the command above, run as-is)."""
+    """Execute the rsync transport (the command above, run as-is).
+    ``log=None`` turns the reporting off, the progress rsync prints included."""
     if shutil.which("rsync") is None:
         raise FileNotFoundError(
             "rsync is not on PATH; on Windows provide it through WSL or "
@@ -762,7 +768,10 @@ def run_rsync(
         f"{database}/",
         destination,
     ]
+    log = reporter(log)
+    # rsync's own --progress (stdout) is reporting too: nowhere when off
+    stdout = subprocess.DEVNULL if is_off(log) else None
     log(" ".join(command))
     started = time.monotonic()
-    subprocess.run(command, check=True)
+    subprocess.run(command, check=True, stdout=stdout)
     log(f"rsync finished in {int(time.monotonic() - started)} s")

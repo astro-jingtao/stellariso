@@ -129,7 +129,7 @@ class MistAdapter(FamilyAdapter):
         *,
         session: requests.Session | None = None,
         client: Any = None,
-        log: Callable[[str], None] = say,
+        log: Callable[[str], None] | None = say,
     ) -> dict:
         """Download the release tarball and record its checksum and size."""
         if session is None:

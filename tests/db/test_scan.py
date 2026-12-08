@@ -466,6 +466,16 @@ class TestScanProgress:
         assert any(ln.startswith("scanned parsec 1 of 1 products (") for ln in lines)
         assert lines[-1].startswith("scanned parsec: 1 product(s) in ")
 
+    def test_log_none_turns_the_reporting_off(self, db: Path, capsys):
+        cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
+        _write_product(db, WEB.key, cell.label, _expected(cell))
+        report = scan_database(db, families=["parsec"], cache=False, log=None)
+        assert report.families["parsec"].counts()["incomplete"] == 471
+        assert (
+            report.families["parsec"].products[WEB.key + "/" + cell.label].parts["log"].kind == "ok"
+        )
+        assert capsys.readouterr().out == ""
+
     def test_cli_stdout_routes_scan_progress_to_stderr(self, db: Path, capsys):
         cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
         _write_product(db, WEB.key, cell.label, _expected(cell))

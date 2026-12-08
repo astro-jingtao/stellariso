@@ -38,7 +38,7 @@ from stellariso.database.manifest import (
 )
 from stellariso.database.signature_cache import SignatureCache, active_cache
 from stellariso.integrity import sha256_file
-from stellariso.progress import Progress, say
+from stellariso.progress import Progress, reporter, say
 
 __all__ = [
     "DatabaseReport",
@@ -393,7 +393,7 @@ def scan_database(
     *,
     families: list[str] | None = None,
     cache: bool | SignatureCache = True,
-    log: Callable[[str], None] = say,
+    log: Callable[[str], None] | None = say,
 ) -> DatabaseReport:
     """Scan a database root against every family's design (two-state).
 
@@ -409,8 +409,9 @@ def scan_database(
     every check reads the file (the force-full-check mode); an explicit
     :class:`SignatureCache` instance is used as given (``writable=False``
     for scans that must write nothing). Progress is reported per family
-    via ``log``.
+    via ``log``; ``log=None`` turns the reporting off.
     """
+    log = reporter(log)
     root = Path(database)
     active, own_cache = active_cache(root, cache)
     report = DatabaseReport(database=root, generated_at=utc_now_iso())

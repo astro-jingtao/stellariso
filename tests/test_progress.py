@@ -10,7 +10,7 @@ import zipfile
 
 from stellariso.database.core import _safe_extract
 from stellariso.integrity import download_file, sha256_bytes, sha256_file
-from stellariso.progress import Progress
+from stellariso.progress import Progress, discard, is_off, reporter, say
 
 
 class _FakeStreamResponse:
@@ -124,6 +124,29 @@ class TestProgress:
         now[0] = 30.0
         p2.advance(512)
         assert unknown == ["downloaded 512 bytes in 30 s"]
+
+
+class TestOffSwitch:
+    def test_none_selects_the_discard_and_nothing_else_is_off(self):
+        lines: list[str] = []
+        log = lines.append
+        assert reporter(None) is discard
+        assert reporter(log) is log
+        assert is_off(None)
+        assert is_off(discard)
+        assert not is_off(log)
+        assert not is_off(say)
+
+    def test_the_discard_counts_and_prints_nothing(self, monkeypatch, capsys):
+        """With the reporting off a loop still counts — the phase lines read
+        the tracker's totals — and prints nothing, at any interval."""
+        monkeypatch.setattr("stellariso.progress.PROGRESS_EVERY", 0.0)
+        progress = Progress(discard, "hashed", "files", total=2, total_bytes=200)
+        progress.step(100)
+        progress.step(100)
+        assert (progress.count, progress.size) == (2, 200)
+        captured = capsys.readouterr()
+        assert (captured.out, captured.err) == ("", "")
 
 
 class TestSha256Callback:

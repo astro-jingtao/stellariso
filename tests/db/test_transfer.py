@@ -387,6 +387,19 @@ class TestRsync:
         readme = (result.outdir / "README.md").read_text(encoding="utf-8")
         assert "rsync -ar --progress --files-from=" in readme
 
+    @pytest.mark.skipif(shutil.which("rsync") is None, reason="rsync is not on PATH")
+    def test_log_none_silences_rsyncs_own_progress_too(self, tmp_path: Path, capfd):
+        db = tmp_path / "db"
+        _product(db, _cell(0.0))
+        result = export_database(db, name="send", log=None)
+        receiver = tmp_path / "receiver"
+        receiver.mkdir()
+        run_rsync(db, result.outdir, f"{receiver}/", log=None)
+        captured = capfd.readouterr()  # the file descriptors too: rsync writes to them
+        assert (captured.out, captured.err) == ("", "")
+        report = verify_transfer(receiver, receiver / "export" / "send" / "transfer.json", log=None)
+        assert report.ok, report.summary()
+
     def test_run_without_rsync_fails_loudly(self, tmp_path, monkeypatch):
 
         monkeypatch.setattr("shutil.which", lambda name: None, raising=True)
@@ -446,3 +459,13 @@ class TestTransferProgress:
         assert any(ln.startswith("merging 1 product(s) from ") for ln in lines)
         assert any(ln.startswith("merged 1 of 1 products in ") for ln in lines)
         assert any(ln.startswith("finished merging 1 product(s) in ") for ln in lines)
+
+    def test_log_none_turns_the_reporting_off(self, tmp_path: Path, capsys):
+        source, target = tmp_path / "src", tmp_path / "dst"
+        _product(source, _cell(0.0))
+        assert merge_database(source, target, log=None).merged_products
+        result = export_database(target, name="v", checksums="all", log=None)
+        assert verify_transfer(target, result.outdir / "transfer.json", log=None).ok
+        refresh_database(target, log=None)
+        assert (target / "db_status.md").is_file()
+        assert capsys.readouterr().out == ""

@@ -48,7 +48,7 @@ from stellariso.database.inventory import write_inventory
 from stellariso.database.manifest import read_manifest, strip_legacy, write_manifest
 from stellariso.database.scan import ProductScan, scan_database
 from stellariso.database.signature_cache import SignatureCache, active_cache
-from stellariso.progress import say
+from stellariso.progress import reporter, say
 
 __all__ = ["build_database"]
 
@@ -218,7 +218,7 @@ def build_database(
     dry_run: bool = False,
     extract: bool = True,
     form_pause: float = 5.0,
-    log: Callable[[str], None] = say,
+    log: Callable[[str], None] | None = say,
 ) -> Database:
     """Build (or complete) a local database to every family's committed
     fetch stage (a staged source commits to a subset of its declared
@@ -249,8 +249,9 @@ def build_database(
     once. The archive always stays alongside any extraction.
     ``form_pause`` seconds are waited after every form submission (the
     service is a small public host; the default keeps submissions
-    polite).
+    polite). ``log=None`` turns the reporting off.
     """
+    log = reporter(log)
     root = Path(database)
     families = _family_order(list(models) if models is not None else list(adapter_families()))
 

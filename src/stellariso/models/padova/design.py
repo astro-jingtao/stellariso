@@ -45,7 +45,7 @@ from stellariso.database.signature_cache import SignatureCache
 from stellariso.exceptions import SourceUnavailableError
 from stellariso.integrity import download_file, sha256_file
 from stellariso.models import catalog as load_catalog
-from stellariso.progress import say
+from stellariso.progress import reporter, say
 from stellariso.registry import references
 from stellariso.warnings import (
     CatalogChecksumMismatchWarning,
@@ -213,7 +213,7 @@ class PadovaAdapter(FamilyAdapter):
         *,
         session: requests.Session | None = None,
         client: Any = None,
-        log: Callable[[str], None] = say,
+        log: Callable[[str], None] | None = say,
     ) -> dict:
         """Download one archive file and record its checksum, size and the
         URL that served it.
@@ -226,6 +226,7 @@ class PadovaAdapter(FamilyAdapter):
         catalog's verified sha256 stays a tripwire with the file's own
         sha256 the anchor.
         """
+        log = reporter(log)
         if session is None:
             session = _default_session()
         facts = design.facts["files"][part.name]

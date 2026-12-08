@@ -299,6 +299,28 @@ class TestSourceFallback:
         }
         assert not any("china-vo" in str(w.message) for w in record)
 
+    def test_the_failed_host_is_a_log_line_only(self, tmp_path, capsys):
+        """Which host failed is reported through the log: with the reporting
+        off the fetch still falls through to the next source and records
+        the same entry."""
+        adapter = PadovaAdapter()
+        design = _design(adapter, "1994")
+        payload = gzip.compress(b"rows")
+        dead = {_BASES[0] + "/J/A+AS/106/275/table1.gz": requests.ConnectTimeout("tunnel hang")}
+        session = _FakeSession(payload, by_url=dead)
+        with pytest.warns((CatalogChecksumMismatchWarning, CatalogSizeMismatchWarning)):
+            entry = adapter.fetch_part(
+                design,
+                _part(design, "table1"),
+                self._directory(tmp_path, design),
+                session=session,
+                log=None,
+            )
+        assert session.requested == [b + "/J/A+AS/106/275/table1.gz" for b in _BASES[:2]]
+        assert entry["url"] == _BASES[1] + "/J/A+AS/106/275/table1.gz"
+        assert entry["sha256"] == sha256_bytes(payload)
+        assert capsys.readouterr().out == ""
+
     def test_a_source_that_failed_is_tried_last_for_the_rest_of_the_process(self, tmp_path):
         adapter = PadovaAdapter()
         design = _design(adapter, "2000")

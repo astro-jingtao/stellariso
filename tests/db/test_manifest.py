@@ -203,6 +203,16 @@ class TestUpgrade:
         after = (db / "parsec" / "web" / "mh_p0.0" / "MANIFEST.json").read_text(encoding="utf-8")
         assert after == before  # refused means untouched
 
+    def test_a_refusal_is_reported_with_the_log_off(self, tmp_path: Path, capsys):
+        """The NOTICE of a refused manifest is a log line: the report carries
+        the refusal whether or not anything was printed."""
+        conflicted = json.loads(json.dumps(BLUEPRINT_FORM))
+        conflicted["sha256"] = "z" * 64
+        db = self._db(tmp_path, ("parsec/web/mh_p0.0", conflicted))
+        report = upgrade_manifests(db, log=None)
+        assert [f.directory for f in report.failed] == ["parsec/web/mh_p0.0"]
+        assert capsys.readouterr().out == ""
+
     def test_unknown_schema_refused(self, tmp_path: Path):
         db = self._db(
             tmp_path,

@@ -248,10 +248,11 @@ class FamilyAdapter:
         *,
         session: requests.Session | None = None,
         client: Any = None,
-        log: Callable[[str], None] = say,
+        log: Callable[[str], None] | None = say,
     ) -> dict:
         """Acquire one part into its directory; return its parts entry
-        (file / sha256 / size_bytes / retrieved_at / record / url)."""
+        (file / sha256 / size_bytes / retrieved_at / record / url).
+        ``log=None`` turns the reporting off."""
         raise NotImplementedError
 
     def default_session(self, database: Path) -> requests.Session | None:
