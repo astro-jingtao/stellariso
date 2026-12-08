@@ -1,0 +1,106 @@
+"""Time-based progress reporting for long-running database operations."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+import sys
+import time
+
+__all__ = ["PROGRESS_EVERY", "Progress", "say", "say_err"]
+
+#: seconds between mid-loop progress lines
+PROGRESS_EVERY: float = 30.0
+
+
+def say(line: str) -> None:
+    """Default log: flush each line at once so redirected logs stay live
+    and keep their order beside child-process output."""
+    print(line, flush=True)
+
+
+def say_err(line: str) -> None:
+    """Stderr counterpart of :func:`say`, for CLIs whose stdout is data."""
+    print(line, file=sys.stderr, flush=True)
+
+
+class Progress:
+    """Time-based progress tracker for loops and byte streams.
+
+    Emits a line whenever ``every`` seconds have elapsed since the
+    previous report (default: :data:`PROGRESS_EVERY`, read dynamically so
+    tests can override it). Supports item+byte loops (:meth:`step`, with
+    optional mid-item :meth:`advance` calls for multi-GB files) as well as
+    bytes-only streams (``total=None``, updated via :meth:`advance`).
+    """
+
+    def __init__(
+        self,
+        log: Callable[[str], None],
+        verb: str,
+        noun: str = "",
+        *,
+        total: int | None = None,
+        total_bytes: int | None = None,
+        every: float | Callable[[], float] | None = None,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        """Start tracking a loop or stream at the current clock reading."""
+        self._log = log
+        self._verb = verb
+        self._noun = noun
+        self._total = total
+        self._total_bytes = total_bytes
+        self._every = every
+        self._clock = clock
+        self._started = clock()
+        self._reported = self._started
+        self.count = 0
+        self.size = 0
+
+    def _interval(self) -> float:
+        if self._every is None:
+            return PROGRESS_EVERY
+        return self._every() if callable(self._every) else self._every
+
+    def _format(self) -> str:
+        if self._total is not None:
+            if self._total_bytes is not None:
+                return (
+                    f"{self._verb} {self.count} of {self._total} {self._noun} "
+                    f"({self.size:,} of {self._total_bytes:,} bytes) in {self.seconds} s"
+                )
+            return f"{self._verb} {self.count} of {self._total} {self._noun} in {self.seconds} s"
+        if self._total_bytes is not None:
+            return f"{self._verb} {self.size:,} of {self._total_bytes:,} bytes in {self.seconds} s"
+        return f"{self._verb} {self.size:,} bytes in {self.seconds} s"
+
+    def _maybe_report(self, *, allow_zero_interval: bool) -> None:
+        interval = self._interval()
+        if not allow_zero_interval and interval <= 0:
+            return
+        now = self._clock()
+        if now - self._reported >= interval:
+            self._log(self._format())
+            self._reported = now
+
+    def advance(self, size: int) -> None:
+        """Record ``size`` bytes processed within the current item or stream."""
+        self.size += size
+        self._maybe_report(allow_zero_interval=self._total is None)
+
+    def step(self, size: int = 0) -> None:
+        """Record one completed item (and any remaining ``size`` bytes)."""
+        self.count += 1
+        self.size += size
+        self._maybe_report(allow_zero_interval=True)
+
+    def finish_item(self, expected_size: int, before_size: int) -> None:
+        """Complete one item whose bytes may already have been counted via
+        :meth:`advance`."""
+        remaining = expected_size - (self.size - before_size)
+        self.step(max(0, remaining))
+
+    @property
+    def seconds(self) -> int:
+        """Whole seconds since tracking started."""
+        return int(self._clock() - self._started)

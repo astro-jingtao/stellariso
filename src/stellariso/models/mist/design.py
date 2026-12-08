@@ -135,7 +135,7 @@ class MistAdapter(FamilyAdapter):
             session = requests.Session()
             session.headers["User-Agent"] = "stellariso (isochrone database builder)"
         url = design.facts["url"]
-        sha, size = download_file(url, directory / part.filename, session)
+        sha, size = download_file(url, directory / part.filename, session, log=log)
         expected = design.facts.get("size_bytes")
         if expected is not None and size != expected:
             warnings.warn(

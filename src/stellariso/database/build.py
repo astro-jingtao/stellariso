@@ -139,7 +139,7 @@ def _complete_product(
         if extract and (fetched or n_data_files == 0) and parts:
             for archive in sorted(directory.iterdir()):
                 if archive.is_file() and archive.suffix.lower() in (".txz", ".zip", ".tar"):
-                    _safe_extract(archive, directory)
+                    _safe_extract(archive, directory, log=log)
             n_data_files = _count_data_files(directory)
         manifest["n_data_files"] = n_data_files
         manifest["extracted"] = n_data_files > 0

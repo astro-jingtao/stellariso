@@ -238,6 +238,7 @@ class PadovaAdapter(FamilyAdapter):
                     directory / part.filename,
                     session,
                     timeout=(_CONNECT_TIMEOUT, _READ_TIMEOUT),
+                    log=log,
                 )
             except requests.RequestException as exc:
                 self._failed_bases[base] = f"{type(exc).__name__}: {exc}"

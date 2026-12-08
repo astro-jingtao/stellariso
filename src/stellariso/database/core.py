@@ -10,7 +10,7 @@ first. Manually held files enter through ``register_local_product``.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 import inspect
 import os
@@ -30,6 +30,7 @@ from stellariso.exceptions import SourceUnavailableError
 from stellariso.grid import IsochroneGrid
 from stellariso.integrity import sha256_file, verify_checksum
 from stellariso.models import parse_model_spec
+from stellariso.progress import Progress
 from stellariso.provenance import Provenance, SourceClass, SourceRecord, SourceStatus
 from stellariso.registry import references
 from stellariso.warnings import ChecksumUnavailableWarning
@@ -58,34 +59,75 @@ def _count_data_files(target_dir: Path) -> int:
     )
 
 
-def _safe_extract(archive_path: Path, target: Path) -> list[str]:
-    """Extract a tar or zip archive refusing anything that escapes target."""
-    target = target.resolve()
+def _check_member_target(target: Path, name: str) -> None:
+    # containment by common path, not by name-prefix comparison: a
+    # member may resolve to a sibling whose name extends the
+    # target's (target .../out, member ../out2/...), which a plain
+    # startswith test would pass
+    dest = (target / name).resolve()
+    if os.path.commonpath([str(dest), str(target)]) != str(target):
+        raise ValueError(f"archive member {name!r} escapes the target directory")
+
+
+def _extract_zip(
+    archive_path: Path, target: Path, *, log: Callable[[str], None] | None
+) -> list[str]:
     extracted = []
+    with zipfile.ZipFile(archive_path) as zf:
+        infos = zf.infolist()
+        total_bytes = sum(info.file_size for info in infos)
+        progress: Progress | None = None
+        if log is not None:
+            log(f"extracting {archive_path.name} ({len(infos)} entries, {total_bytes:,} bytes)")
+            progress = Progress(
+                log, "extracted", "entries", total=len(infos), total_bytes=total_bytes
+            )
+        for info in infos:
+            _check_member_target(target, info.filename)
+            zf.extract(info, target)
+            extracted.append(info.filename)
+            if progress is not None:
+                progress.step(info.file_size)
+        if log is not None and progress is not None:
+            log(f"extracted {archive_path.name} ({len(infos)} entries) in {progress.seconds} s")
+    return extracted
 
-    def _check(name: str) -> None:
-        # containment by common path, not by name-prefix comparison: a
-        # member may resolve to a sibling whose name extends the
-        # target's (target .../out, member ../out2/...), which a plain
-        # startswith test would pass
-        dest = (target / name).resolve()
-        if os.path.commonpath([str(dest), str(target)]) != str(target):
-            raise ValueError(f"archive member {name!r} escapes the target directory")
 
-    if archive_path.suffix == ".zip":
-        with zipfile.ZipFile(archive_path) as zf:
-            for info in zf.infolist():
-                _check(info.filename)
-                zf.extract(info, target)
-                extracted.append(info.filename)
-        return extracted
-
+def _extract_tar(
+    archive_path: Path, target: Path, *, log: Callable[[str], None] | None
+) -> list[str]:
+    extracted = []
     with tarfile.open(archive_path, mode="r:*") as tf:
-        for member in tf.getmembers():
-            _check(member.name)
+        members = tf.getmembers()
+        total_bytes = sum(member.size for member in members)
+        progress: Progress | None = None
+        if log is not None:
+            log(f"extracting {archive_path.name} ({len(members)} entries, {total_bytes:,} bytes)")
+            progress = Progress(
+                log, "extracted", "entries", total=len(members), total_bytes=total_bytes
+            )
+        for member in members:
+            _check_member_target(target, member.name)
             tf.extract(member, target, **_EXTRACT_FILTER)
             extracted.append(member.name)
+            if progress is not None:
+                progress.step(member.size)
+        if log is not None and progress is not None:
+            log(f"extracted {archive_path.name} ({len(members)} entries) in {progress.seconds} s")
     return extracted
+
+
+def _safe_extract(
+    archive_path: Path,
+    target: Path,
+    *,
+    log: Callable[[str], None] | None = None,
+) -> list[str]:
+    """Extract a tar or zip archive refusing anything that escapes target."""
+    resolved = target.resolve()
+    if archive_path.suffix == ".zip":
+        return _extract_zip(archive_path, resolved, log=log)
+    return _extract_tar(archive_path, resolved, log=log)
 
 
 @dataclass(frozen=True)

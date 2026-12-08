@@ -120,7 +120,12 @@ class SignatureCache:
         if self._writable:
             self._dirty = True
 
-    def sha256(self, path: str | Path) -> str:
+    def sha256(
+        self,
+        path: str | Path,
+        *,
+        on_bytes: Callable[[int], None] | None = None,
+    ) -> str:
         """The file's sha256 — the recorded answer when the quick
         signature hits; a miss reads and hashes the file and records
         the answer."""
@@ -128,7 +133,7 @@ class SignatureCache:
         entry = self._store.data.get(key)
         if entry is not None and "sha256" in entry:
             return entry["sha256"]
-        digest = sha256_file(path)
+        digest = sha256_file(path, on_bytes=on_bytes) if on_bytes is not None else sha256_file(path)
         self._record(key, "sha256", digest)
         return digest
 
