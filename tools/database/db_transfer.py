@@ -39,6 +39,7 @@ from stellariso.database.transfer import (
     run_rsync,
     verify_transfer,
 )
+from stellariso.progress import say
 
 
 def _parse_axis_values(text: str) -> str | tuple[str, ...]:
@@ -130,7 +131,7 @@ def _cmd_rsync(args: argparse.Namespace) -> int:
     if not (export_dir / "files.rsync").is_file():
         print(f"error: {export_dir} carries no files.rsync — export first", file=sys.stderr)
         return 2
-    print(rsync_command(args.database, export_dir, args.destination))
+    say(rsync_command(args.database, export_dir, args.destination))
     if args.exec:
         try:
             run_rsync(args.database, export_dir, args.destination)
@@ -180,7 +181,7 @@ def _cmd_migrate_manifests(args: argparse.Namespace) -> int:
     if not args.database.is_dir():
         print(f"error: {args.database} is not a database directory", file=sys.stderr)
         return 2
-    report = upgrade_manifests(args.database, dry_run=not args.apply, log=print)
+    report = upgrade_manifests(args.database, dry_run=not args.apply, log=say)
     mode = "applied" if args.apply else "dry run (nothing written; pass --apply)"
     print(
         f"{mode}: {len(report.upgraded)} manifest(s) "

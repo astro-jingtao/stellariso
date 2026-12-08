@@ -16,6 +16,7 @@ import json
 from pathlib import Path
 
 import pytest
+from tools.database.db_status import main as status_main
 
 from stellariso.database.scan import (
     render_markdown,
@@ -451,3 +452,25 @@ class TestRendering:
         assert machine["families"]["parsec"]["committed"] == 471
         # parsec: 942 - 1 linear landed; mist of the synthetic db: 6 downloads
         assert machine["totals"]["missing_part_fetches"] == 941 + 6 + 10
+
+
+class TestScanProgress:
+    def test_scan_reports_per_family_phases_and_beats(self, db: Path, monkeypatch):
+        cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
+        _write_product(db, WEB.key, cell.label, _expected(cell))
+        monkeypatch.setattr("stellariso.progress.PROGRESS_EVERY", 0.0)
+        lines: list[str] = []
+        scan_database(db, families=["parsec"], cache=False, log=lines.append)
+        assert lines[0].startswith("scanning parsec: 1 present of 471 products (")
+        assert "reading every file" in lines[0]
+        assert any(ln.startswith("scanned parsec 1 of 1 products (") for ln in lines)
+        assert lines[-1].startswith("scanned parsec: 1 product(s) in ")
+
+    def test_cli_stdout_routes_scan_progress_to_stderr(self, db: Path, capsys):
+        cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
+        _write_product(db, WEB.key, cell.label, _expected(cell))
+        assert status_main([str(db), "--families", "parsec", "--no-cache", "--stdout"]) == 0
+        captured = capsys.readouterr()
+        assert captured.out.startswith("# stellariso database status\n")
+        assert "scanning parsec:" not in captured.out
+        assert "scanning parsec:" in captured.err

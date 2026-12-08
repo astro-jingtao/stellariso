@@ -46,6 +46,7 @@ from stellariso.integrity import sha256_file
 from stellariso.models import catalog as load_catalog
 from stellariso.models.parsec import blueprint as bp
 from stellariso.models.parsec.cmd_form import CmdFieldSet, CmdFormClient
+from stellariso.progress import say
 from stellariso.registry import references
 
 __all__ = ["ParsecAdapter", "count_blocks"]
@@ -232,7 +233,7 @@ class ParsecAdapter(FamilyAdapter):
         *,
         session: requests.Session | None = None,
         client: CmdFormClient | None = None,
-        log: Callable[[str], None] = print,
+        log: Callable[[str], None] = say,
     ) -> dict:
         """Submit the cell through the CMD form and archive the returned table."""
         if client is None:

@@ -30,6 +30,7 @@ from stellariso.models.parsec.cmd_form import (
     CmdFieldSet,
     CmdFormClient,
 )
+from stellariso.progress import say
 
 #: fields a CLI flag may override (everything the form defines, plus the
 #: optional gzip checkbox)
@@ -57,11 +58,12 @@ def main(argv: list[str] | None = None) -> int:
     fields = CmdFieldSet.from_overrides(**overrides)
 
     client = CmdFormClient()
+    say("submitting CMD form job...")
     job = client.submit(fields)
-    print(f"job submitted {job.submitted_at}, completed {job.completed_at}")
-    print(f"output: {job.output_url} (server keeps it {job.retention_note})")
+    say(f"job submitted {job.submitted_at}, completed {job.completed_at}")
+    say(f"output: {job.output_url} (server keeps it {job.retention_note})")
     out = client.fetch_output(job)
-    print(f"{out.n_data_rows} data rows, sha256 {out.sha256}")
+    say(f"{out.n_data_rows} data rows, sha256 {out.sha256}")
 
     target = args.out or Path(out.filename)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -69,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
     record_path = target.with_name(target.name + ".record.json")
     with open(record_path, "w", encoding="utf-8", newline="\n") as _f:
         _f.write(json.dumps(out.record(), indent=2) + "\n")
-    print(f"wrote {target} and {record_path}")
+    say(f"wrote {target} and {record_path}")
     return 0
 
 

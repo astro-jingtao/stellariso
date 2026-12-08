@@ -409,3 +409,40 @@ class TestRefresh:
             assert (db / artifact).is_file()
         inventory = json.loads((db / "database.json").read_text(encoding="utf-8"))
         assert inventory["products"][0]["family"] == "parsec"
+
+
+class TestTransferProgress:
+    def test_export_checksums_all_reports_unrecorded_hashing(self, tmp_path: Path, monkeypatch):
+        db = tmp_path / "db"
+        _mist_product(db)
+        monkeypatch.setattr("stellariso.progress.PROGRESS_EVERY", 0.0)
+        lines: list[str] = []
+        export_database(db, name="hashed", checksums="all", log=lines.append)
+        assert any(ln.startswith("scanning mist:") for ln in lines)
+        assert any(ln.startswith("hashing 2 unrecorded file(s) (") for ln in lines)
+        beats = [ln for ln in lines if ln.startswith("hashed ") and " of 2 files" in ln]
+        assert len(beats) == 2
+        assert any(ln.startswith("hashed 2 unrecorded file(s) in ") for ln in lines)
+
+    def test_verify_transfer_reports_start_beats_and_end(self, tmp_path: Path, monkeypatch):
+        db = tmp_path / "db"
+        _mist_product(db)
+        result = export_database(db, name="v", checksums="all", log=lambda *_: None)
+        monkeypatch.setattr("stellariso.progress.PROGRESS_EVERY", 0.0)
+        lines: list[str] = []
+        report = verify_transfer(db, result.outdir / "transfer.json", log=lines.append)
+        assert report.ok
+        assert lines[0].startswith("verifying 3 file(s) (")
+        beats = [ln for ln in lines if ln.startswith("verified ") and " of 3 files" in ln]
+        assert len(beats) == 3
+        assert lines[-1].startswith("verified 3 file(s) in ")
+
+    def test_merge_reports_scan_and_product_progress(self, tmp_path: Path, monkeypatch):
+        source, target = tmp_path / "src", tmp_path / "dst"
+        _product(source, _cell(0.0))
+        monkeypatch.setattr("stellariso.progress.PROGRESS_EVERY", 0.0)
+        lines: list[str] = []
+        merge_database(source, target, log=lines.append)
+        assert any(ln.startswith("merging 1 product(s) from ") for ln in lines)
+        assert any(ln.startswith("merged 1 of 1 products in ") for ln in lines)
+        assert any(ln.startswith("finished merging 1 product(s) in ") for ln in lines)

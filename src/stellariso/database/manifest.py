@@ -48,6 +48,7 @@ import json
 from pathlib import Path
 
 from stellariso.exceptions import ManifestError
+from stellariso.progress import say
 
 __all__ = [
     "SCHEMA",
@@ -298,7 +299,7 @@ def upgrade_manifests(
     database: str | Path,
     *,
     dry_run: bool = False,
-    log: Callable[[str], None] = print,
+    log: Callable[[str], None] = say,
 ) -> ManifestUpgradeReport:
     """Rewrite every product MANIFEST of a database to clean v2.
 

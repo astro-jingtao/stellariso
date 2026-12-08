@@ -36,6 +36,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import time
 import uuid
 
 from stellariso._version import __version__
@@ -51,6 +52,7 @@ from stellariso.database.scan import DatabaseReport, ProductScan, scan_database
 from stellariso.database.signature_cache import SignatureCache
 from stellariso.exceptions import ManifestError
 from stellariso.integrity import sha256_file
+from stellariso.progress import Progress, say
 
 __all__ = [
     "ExportResult",
@@ -278,11 +280,16 @@ def _merge_whole_directory(
         return
     for part in design.parts:
         recorded = _part_sha(staged_manifest, part.name)
-        if recorded and sha256_file(stage / part.filename) != recorded:
-            raise ValueError(
-                f"staged copy of {rel}/{part.name} fails its recorded "
-                "sha256; merge aborted for this product"
+        part_path = stage / part.filename
+        if recorded:
+            part_progress = Progress(
+                log, f"verified {rel}/{part.name}", total_bytes=part_path.stat().st_size
             )
+            if sha256_file(part_path, on_bytes=part_progress.advance) != recorded:
+                raise ValueError(
+                    f"staged copy of {rel}/{part.name} fails its recorded "
+                    "sha256; merge aborted for this product"
+                )
     target_dir.parent.mkdir(parents=True, exist_ok=True)
     os.replace(stage, target_dir)
     report.merged_products.append(key)
@@ -377,7 +384,7 @@ def merge_database(
     target: str | Path,
     criteria: SelectionCriteria | None = None,
     *,
-    log: Callable[[str], None] = print,
+    log: Callable[[str], None] = say,
 ) -> MergeReport:
     """Import one local database (or partial copy) into another.
 
@@ -402,8 +409,8 @@ def merge_database(
 
     # transfer scans serve the recorded signature-cache answers but never
     # write into either database
-    source_report = scan_database(source, cache=SignatureCache(source, writable=False))
-    target_report = scan_database(target, cache=SignatureCache(target, writable=False))
+    source_report = scan_database(source, cache=SignatureCache(source, writable=False), log=log)
+    target_report = scan_database(target, cache=SignatureCache(target, writable=False), log=log)
     report = MergeReport(source=source, target=target)
     report.source_superseded = source_report.all_superseded()
     t_index = {
@@ -412,8 +419,12 @@ def merge_database(
         for key, scan in family.products.items()
     }
 
+    selected = list(_selected(source_report, criteria))
+    if selected:
+        log(f"merging {len(selected)} product(s) from {source} into {target}")
+    progress = Progress(log, "merged", "products", total=len(selected))
     try:
-        for family, key, s_scan in _selected(source_report, criteria):
+        for family, key, s_scan in selected:
             _merge_product(
                 source,
                 target,
@@ -423,8 +434,11 @@ def merge_database(
                 report=report,
                 log=log,
             )
+            progress.step()
     finally:
         shutil.rmtree(staging, ignore_errors=True)
+    if selected:
+        log(f"finished merging {len(selected)} product(s) in {progress.seconds} s")
 
     refresh_database(target, log=log)
     return report
@@ -459,13 +473,92 @@ def _recorded_shas(scan: ProductScan) -> dict[str, str]:
     return out
 
 
+def _gather_export_files(
+    root: Path, report: DatabaseReport, criteria: SelectionCriteria, *, checksums: str
+) -> tuple[list[tuple[ProductScan, list[tuple[Path, str, int, str | None]]]], int, int]:
+    """Walk selected products once to collect files and count unrecorded hashes."""
+    raw_products: list[tuple[ProductScan, list[tuple[Path, str, int, str | None]]]] = []
+    unrecorded_count = 0
+    unrecorded_bytes = 0
+    for _family, _key, scan in _selected(report, criteria):
+        recorded = _recorded_shas(scan)
+        items = []
+        for path in sorted(scan.directory.rglob("*")):
+            if not path.is_file():
+                continue
+            rel = path.relative_to(root).as_posix()
+            size = path.stat().st_size
+            recorded_sha = recorded.get(path.name)
+            if recorded_sha is None and checksums == "all":
+                unrecorded_count += 1
+                unrecorded_bytes += size
+            items.append((path, rel, size, recorded_sha))
+        raw_products.append((scan, items))
+    return raw_products, unrecorded_count, unrecorded_bytes
+
+
+def _collect_export_entries(
+    root: Path,
+    report: DatabaseReport,
+    criteria: SelectionCriteria,
+    *,
+    checksums: str,
+    log: Callable[[str], None],
+) -> tuple[list[dict], int, int]:
+    """Collect per-product file records for an export plan, hashing unrecorded
+    files with progress reporting when ``checksums == "all"``."""
+    raw_products, unrecorded_count, unrecorded_bytes = _gather_export_files(
+        root, report, criteria, checksums=checksums
+    )
+
+    hash_progress: Progress | None = None
+    if checksums == "all" and unrecorded_count > 0:
+        log(f"hashing {unrecorded_count} unrecorded file(s) ({unrecorded_bytes:,} bytes)")
+        hash_progress = Progress(
+            log, "hashed", "files", total=unrecorded_count, total_bytes=unrecorded_bytes
+        )
+
+    entries = []
+    total_bytes = 0
+    total_files = 0
+    for scan, items in raw_products:
+        files = []
+        for path, rel, size, recorded_sha in items:
+            digest = recorded_sha
+            if digest is None and checksums == "all":
+                before = hash_progress.size if hash_progress is not None else 0
+                on_bytes = hash_progress.advance if hash_progress is not None else None
+                digest = sha256_file(path, on_bytes=on_bytes)
+                if hash_progress is not None:
+                    hash_progress.finish_item(size, before)
+            files.append({"path": rel, "size_bytes": size, "sha256": digest})
+            total_bytes += size
+            total_files += 1
+        section = adapter_for(scan.design.family).family_section(scan.design) or {}
+        entries.append(
+            {
+                "family": scan.design.family,
+                "collection": scan.design.collection,
+                "release": scan.design.release,
+                "label": scan.design.label,
+                "kind": scan.design.kind,
+                "state": scan.state,
+                **({"axes": section["axes"]} if section.get("axes") else {}),
+                "files": files,
+            }
+        )
+    if hash_progress is not None:
+        log(f"hashed {unrecorded_count} unrecorded file(s) in {hash_progress.seconds} s")
+    return entries, total_files, total_bytes
+
+
 def export_database(
     database: str | Path,
     criteria: SelectionCriteria | None = None,
     name: str = "selection",
     *,
     checksums: str = "recorded",
-    log: Callable[[str], None] = print,
+    log: Callable[[str], None] = say,
 ) -> ExportResult:
     """Write a selection of one database to ``<db>/export/<name>/``.
 
@@ -482,40 +575,14 @@ def export_database(
     if not root.is_dir():
         raise NotADirectoryError(f"{root} is not a database directory")
     criteria = criteria or SelectionCriteria()
-    report = scan_database(root, cache=SignatureCache(root, writable=False))
+    report = scan_database(root, cache=SignatureCache(root, writable=False), log=log)
     outdir = root / "export" / name
     if outdir.exists():
         raise FileExistsError(f"{outdir} already exists; choose another --name or remove it")
 
-    entries = []
-    total_bytes = 0
-    total_files = 0
-    for _family, _key, scan in _selected(report, criteria):
-        recorded = _recorded_shas(scan)
-        files = []
-        for path in sorted(scan.directory.rglob("*")):
-            if not path.is_file():
-                continue
-            rel = path.relative_to(root).as_posix()
-            sha = recorded.get(path.name)
-            if sha is None and checksums == "all":
-                sha = sha256_file(path)
-            files.append({"path": rel, "size_bytes": path.stat().st_size, "sha256": sha})
-            total_bytes += path.stat().st_size
-            total_files += 1
-        section = adapter_for(scan.design.family).family_section(scan.design) or {}
-        entries.append(
-            {
-                "family": scan.design.family,
-                "collection": scan.design.collection,
-                "release": scan.design.release,
-                "label": scan.design.label,
-                "kind": scan.design.kind,
-                "state": scan.state,
-                **({"axes": section["axes"]} if section.get("axes") else {}),
-                "files": files,
-            }
-        )
+    entries, total_files, total_bytes = _collect_export_entries(
+        root, report, criteria, checksums=checksums, log=log
+    )
 
     plan = {
         "stellariso_version": __version__,
@@ -616,28 +683,43 @@ class VerifyReport:
         )
 
 
-def verify_transfer(database: str | Path, plan_path: str | Path) -> VerifyReport:
+def verify_transfer(
+    database: str | Path,
+    plan_path: str | Path,
+    *,
+    log: Callable[[str], None] = say,
+) -> VerifyReport:
     """Check every recorded file of an export plan against a database.
 
     Files the plan carries a sha for are hashed; the rest (extracted
     content exported without ``checksums="all"``) are checked for
-    presence and size.
+    presence and size. Progress is reported via ``log``.
     """
     root = Path(database)
     plan = json.loads(Path(plan_path).read_text(encoding="utf-8"))
     report = VerifyReport(database=root, plan_path=Path(plan_path))
-    for entry in plan["products"]:
-        for file_entry in entry["files"]:
-            rel = file_entry["path"]
-            path = root / rel
-            report.checked_files += 1
-            if not path.is_file():
-                report.missing.append(rel)
-                continue
-            if file_entry["size_bytes"] != path.stat().st_size:
-                report.size_mismatches.append(rel)
-            if file_entry["sha256"] and sha256_file(path) != file_entry["sha256"]:
-                report.sha_mismatches.append(rel)
+    file_entries = [file_entry for entry in plan["products"] for file_entry in entry["files"]]
+    total_bytes = sum(entry["size_bytes"] for entry in file_entries)
+    log(f"verifying {len(file_entries)} file(s) ({total_bytes:,} bytes) against {plan_path}")
+    progress = Progress(log, "verified", "files", total=len(file_entries), total_bytes=total_bytes)
+    for file_entry in file_entries:
+        rel = file_entry["path"]
+        path = root / rel
+        report.checked_files += 1
+        before = progress.size
+        if not path.is_file():
+            report.missing.append(rel)
+            progress.finish_item(file_entry["size_bytes"], before)
+            continue
+        if file_entry["size_bytes"] != path.stat().st_size:
+            report.size_mismatches.append(rel)
+        if (
+            file_entry["sha256"]
+            and sha256_file(path, on_bytes=progress.advance) != file_entry["sha256"]
+        ):
+            report.sha_mismatches.append(rel)
+        progress.finish_item(file_entry["size_bytes"], before)
+    log(f"verified {len(file_entries)} file(s) in {progress.seconds} s")
     return report
 
 
@@ -662,7 +744,7 @@ def run_rsync(
     export_dir: str | Path,
     destination: str,
     *,
-    log: Callable[[str], None] = print,
+    log: Callable[[str], None] = say,
 ) -> None:
     """Execute the rsync transport (the command above, run as-is)."""
     if shutil.which("rsync") is None:
@@ -681,4 +763,6 @@ def run_rsync(
         destination,
     ]
     log(" ".join(command))
+    started = time.monotonic()
     subprocess.run(command, check=True)
+    log(f"rsync finished in {int(time.monotonic() - started)} s")

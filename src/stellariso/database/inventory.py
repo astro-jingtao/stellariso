@@ -18,6 +18,7 @@ from stellariso._version import __version__
 from stellariso.database.core import Database
 from stellariso.database.manifest import utc_now_iso
 from stellariso.database.scan import render_markdown, report_json, scan_database
+from stellariso.progress import say
 from stellariso.registry.docs import render_documentation
 
 __all__ = ["refresh_database", "write_inventory"]
@@ -100,7 +101,7 @@ def write_inventory(root: Path) -> None:
         _f.write(render_documentation())
 
 
-def refresh_database(database: str | Path, *, log: Callable[[str], None] = print) -> None:
+def refresh_database(database: str | Path, *, log: Callable[[str], None] = say) -> None:
     """Regenerate every database-root derived artifact from the products.
 
     The inventory (database.json), the human README, the mapping
@@ -115,7 +116,7 @@ def refresh_database(database: str | Path, *, log: Callable[[str], None] = print
     if not root.is_dir():
         raise NotADirectoryError(f"{root} is not a database directory")
     write_inventory(root)
-    report = scan_database(root)
+    report = scan_database(root, log=log)
     with open(root / "db_status.md", "w", encoding="utf-8", newline="\n") as _f:
         _f.write(render_markdown(report))
     with open(root / "db_status.json", "w", encoding="utf-8", newline="\n") as _f:

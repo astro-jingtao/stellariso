@@ -48,6 +48,7 @@ from stellariso.database.inventory import write_inventory
 from stellariso.database.manifest import read_manifest, strip_legacy, write_manifest
 from stellariso.database.scan import ProductScan, scan_database
 from stellariso.database.signature_cache import SignatureCache, active_cache
+from stellariso.progress import say
 
 __all__ = ["build_database"]
 
@@ -167,7 +168,7 @@ def _dry_run(
     *,
     cache: SignatureCache | None = None,
 ) -> None:
-    report = scan_database(root, families=families, cache=cache)
+    report = scan_database(root, families=families, cache=cache, log=log)
     for family in families:
         adapter = adapter_for(family)
         fam = report.families[family]
@@ -217,7 +218,7 @@ def build_database(
     dry_run: bool = False,
     extract: bool = True,
     form_pause: float = 5.0,
-    log: Callable[[str], None] = print,
+    log: Callable[[str], None] = say,
 ) -> Database:
     """Build (or complete) a local database to every family's committed
     fetch stage (a staged source commits to a subset of its declared
@@ -260,7 +261,7 @@ def build_database(
 
     root.mkdir(parents=True, exist_ok=True)
     scan_cache, _own = active_cache(root, cache, writable=True)
-    report = scan_database(root, families=families, cache=scan_cache)
+    report = scan_database(root, families=families, cache=scan_cache, log=log)
 
     for family in families:
         adapter = adapter_for(family)

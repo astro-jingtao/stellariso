@@ -4,6 +4,9 @@ Notable changes, newest first. Format: skill-forge `templates/changelog.md`.
 
 ## 2026-12-08
 
+### Added
+- Progress reporting across all long-running database operations through shared `stellariso.progress` helpers (flushed immediately, phase start/end with elapsed seconds, and 30-second mid-loop and mid-file byte progress): `create_backup` hashing, `push_backup` staging and pre-send sha256 checks, `verify_backup --checksum` (streaming `-ii` object counts with an elapsed-time heartbeat fallback), `restore_backup` mid-file hashing, `scan_database` (`db_status.py --stdout` routes progress to `stderr`), `build_database` (including archive downloads via `download_file` and extraction via `_safe_extract`), `export_database(..., checksums="all")`, `verify_transfer`, `merge_database`, `refresh_database`, and `run_rsync`.
+
 ### Fixed
 - Backup version recording excludes `signature_cache.json` only at the database root; a file of the same name inside a product directory or subdirectory is backed up as documented.
 

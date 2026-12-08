@@ -20,6 +20,7 @@ deleted or refetched by it.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -36,6 +37,8 @@ from stellariso.database.manifest import (
     utc_now_iso,
 )
 from stellariso.database.signature_cache import SignatureCache, active_cache
+from stellariso.integrity import sha256_file
+from stellariso.progress import Progress, say
 
 __all__ = [
     "DatabaseReport",
@@ -252,11 +255,145 @@ def _scan_product(
     return ProductScan(design, None, parts, blocked_reason=blocked)
 
 
+class _DirectHasher:
+    """Uncached hash/fact adapter forwarding read bytes to a progress tracker."""
+
+    def __init__(self, on_bytes: Callable[[int], None]) -> None:
+        self._on_bytes = on_bytes
+
+    def sha256(self, path: str | Path) -> str:
+        return sha256_file(path, on_bytes=self._on_bytes)
+
+    def fact(self, path: str | Path, name: str, compute: Callable[[], object]) -> object:
+        return compute()
+
+
+class _ReportingCache:
+    """Delegator around :class:`SignatureCache` forwarding miss-read bytes."""
+
+    def __init__(self, inner: SignatureCache, on_bytes: Callable[[int], None]) -> None:
+        self._inner = inner
+        self._on_bytes = on_bytes
+
+    def sha256(self, path: str | Path) -> str:
+        return self._inner.sha256(path, on_bytes=self._on_bytes)
+
+    def fact(self, path: str | Path, name: str, compute: Callable[[], object]) -> object:
+        return self._inner.fact(path, name, compute)
+
+
+def _product_part_bytes(design: ProductDesign, directory: Path | None) -> int:
+    if directory is None:
+        return 0
+    total = 0
+    for part in design.parts:
+        path = directory / part.filename
+        if path.is_file():
+            total += path.stat().st_size
+    return total
+
+
+def _locate_family_dirs(
+    root: Path, family: str, adapter: FamilyAdapter
+) -> tuple[dict[str, tuple[ProductDesign, Path]], list[dict]]:
+    located: dict[str, tuple[ProductDesign, Path]] = {}
+    superseded: list[dict] = []
+    family_root = root / family
+    if not family_root.is_dir():
+        return located, superseded
+    for directory in sorted(p for p in family_root.glob("*/*") if p.is_dir()):
+        match = adapter.product_of_directory(root, directory)
+        rel = directory.relative_to(root).as_posix()
+        if match.design is None:
+            superseded.append(
+                {
+                    "directory": rel,
+                    "reason": match.superseded_reason or "maps to no designed product",
+                }
+            )
+        elif match.design.key in located:
+            superseded.append(
+                {
+                    "directory": rel,
+                    "reason": (
+                        f"duplicate directory for "
+                        f"{match.design.relative_dir} (already at "
+                        f"{located[match.design.key][1].relative_to(root).as_posix()})"
+                    ),
+                }
+            )
+        else:
+            located[match.design.key] = (match.design, directory)
+    return located, superseded
+
+
+def _scan_family(
+    root: Path,
+    family: str,
+    *,
+    active: SignatureCache | None,
+    log: Callable[[str], None],
+) -> FamilyScan:
+    adapter = adapter_for(family)
+    designs = list(adapter.designs())
+    committed = list(adapter.committed())
+    located, superseded = _locate_family_dirs(root, family, adapter)
+
+    work: list[tuple[ProductDesign, Path | None]] = []
+    seen_keys: set[str] = set()
+    for design in committed:
+        entry = located.get(design.key)
+        work.append((entry[0], entry[1]) if entry else (design, None))
+        seen_keys.add(design.key)
+    for key, (design, directory) in sorted(located.items()):
+        if key not in seen_keys:
+            work.append((design, directory))
+
+    present = [(d, p, _product_part_bytes(d, p)) for d, p in work if p is not None]
+    total_bytes = sum(sz for _, _, sz in present)
+    progress: Progress | None = None
+    cache_view: object = active
+    if present:
+        how = "quick-signature cache" if active is not None else "reading every file"
+        log(
+            f"scanning {family}: {len(present)} present of {len(work)} products ({total_bytes:,} bytes, {how})"
+        )
+        progress = Progress(
+            log, f"scanned {family}", "products", total=len(present), total_bytes=total_bytes
+        )
+        cache_view = (
+            _ReportingCache(active, progress.advance)
+            if active is not None
+            else _DirectHasher(progress.advance)
+        )
+
+    part_bytes = {d.key: sz for d, _, sz in present}
+    products: dict[str, ProductScan] = {}
+    for design, directory in work:
+        before = progress.size if progress is not None else 0
+        products[design.key] = _scan_product(root, adapter, design, directory, cache=cache_view)
+        if progress is not None and directory is not None:
+            progress.finish_item(part_bytes[design.key], before)
+
+    if progress is not None:
+        log(f"scanned {family}: {len(present)} product(s) in {progress.seconds} s")
+
+    return FamilyScan(
+        family=family,
+        header=adapter.report_header(designs),
+        products=products,
+        committed_keys={d.key for d in committed},
+        designed_count=len(designs),
+        superseded=superseded,
+    )
+
+
 def scan_database(
     database: str | Path,
     *,
     families: list[str] | None = None,
     cache: bool | SignatureCache = True,
+    log: Callable[[str], None] = say,
 ) -> DatabaseReport:
     """Scan a database root against every family's design (two-state).
 
@@ -271,66 +408,14 @@ def scan_database(
     the scan taught it anything; ``False`` bypasses the cache entirely —
     every check reads the file (the force-full-check mode); an explicit
     :class:`SignatureCache` instance is used as given (``writable=False``
-    for scans that must write nothing).
+    for scans that must write nothing). Progress is reported per family
+    via ``log``.
     """
     root = Path(database)
     active, own_cache = active_cache(root, cache)
     report = DatabaseReport(database=root, generated_at=utc_now_iso())
     for family in families if families is not None else adapter_families():
-        adapter = adapter_for(family)
-        designs = list(adapter.designs())
-        committed = list(adapter.committed())
-
-        located: dict[str, tuple[ProductDesign, Path]] = {}
-        superseded: list[dict] = []
-        family_root = root / family
-        if family_root.is_dir():
-            for directory in sorted(p for p in family_root.glob("*/*") if p.is_dir()):
-                match = adapter.product_of_directory(root, directory)
-                rel = directory.relative_to(root).as_posix()
-                if match.design is None:
-                    superseded.append(
-                        {
-                            "directory": rel,
-                            "reason": match.superseded_reason or "maps to no designed product",
-                        }
-                    )
-                elif match.design.key in located:
-                    superseded.append(
-                        {
-                            "directory": rel,
-                            "reason": (
-                                f"duplicate directory for "
-                                f"{match.design.relative_dir} (already at "
-                                f"{located[match.design.key][1].relative_to(root).as_posix()})"
-                            ),
-                        }
-                    )
-                else:
-                    located[match.design.key] = (match.design, directory)
-
-        products: dict[str, ProductScan] = {}
-        for design in committed:
-            entry = located.get(design.key)
-            products[design.key] = _scan_product(
-                root,
-                adapter,
-                entry[0] if entry else design,
-                entry[1] if entry else None,
-                cache=active,
-            )
-        for key, (design, directory) in sorted(located.items()):
-            if key not in products:
-                products[key] = _scan_product(root, adapter, design, directory, cache=active)
-
-        report.families[family] = FamilyScan(
-            family=family,
-            header=adapter.report_header(designs),
-            products=products,
-            committed_keys={d.key for d in committed},
-            designed_count=len(designs),
-            superseded=superseded,
-        )
+        report.families[family] = _scan_family(root, family, active=active, log=log)
     if own_cache is not None:
         own_cache.save_if_dirty()
     return report

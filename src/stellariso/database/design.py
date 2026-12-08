@@ -28,6 +28,7 @@ import requests
 
 from stellariso.database.signature_cache import SignatureCache
 from stellariso.exceptions import UnsupportedModelError
+from stellariso.progress import say
 from stellariso.registry import references
 
 __all__ = [
@@ -247,7 +248,7 @@ class FamilyAdapter:
         *,
         session: requests.Session | None = None,
         client: Any = None,
-        log: Callable[[str], None] = print,
+        log: Callable[[str], None] = say,
     ) -> dict:
         """Acquire one part into its directory; return its parts entry
         (file / sha256 / size_bytes / retrieved_at / record / url)."""
