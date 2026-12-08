@@ -889,9 +889,10 @@ class BackupVerifyReport:
             f"{len(self.size_mismatches)} size mismatches"
         )
         if self.by_checksum:
+            text += f", {len(self.checksum_mismatches)} checksum mismatches"
+        if self.changed_locally:
             text += (
-                f", {len(self.checksum_mismatches)} checksum mismatches, "
-                f"{len(self.changed_locally)} not judgeable (the database's copy "
+                f", {len(self.changed_locally)} not judgeable (the database's copy "
                 "changed since the version was recorded)"
             )
         if not self.manifest_present:
@@ -918,8 +919,10 @@ def verify_backup(
     reported under ``checksum_mismatches``. The staged objects are links
     to the database's files as they are now, so an object whose local
     file was rewritten since the version was recorded can be judged
-    against nothing: it is reported under ``changed_locally`` and fails
-    the verification without being charged to the repository.
+    against nothing: by its size when the rewrite changed the size (both
+    modes), by its content when it did not (``checksum`` only). It is
+    reported under ``changed_locally`` and fails the verification without
+    being charged to the repository.
     """
     root = Path(database)
     number = version if version is not None else latest_version(root)
@@ -937,11 +940,19 @@ def verify_backup(
             staging, destination, dry_run=True, log=log, checksum=checksum, size_of=size_of
         )
         to_hash: list[str] = []
+        path_of: dict[str, str] = {}
+        for entry in manifest["files"]:
+            path_of.setdefault(entry["sha256"], entry["path"])
         for line in lines:
             flags, name = line.split(maxsplit=1)
             flags = flags[2:]  # past ">f": c checksum, s size, + absent
             if set(flags) == {"+"}:
                 report.missing.append(name)
+            elif (staging / "objects" / name).stat().st_size != size_of[name.split("/")[-1]]:
+                # the staged link shows the file as it is now: of another
+                # size than the version recorded, its bytes are not the ones
+                # the manifest hashed, whatever the repository holds
+                report.changed_locally.append(path_of[name.split("/")[-1]])
             elif "s" in flags:
                 report.size_mismatches.append(name)
             else:
@@ -962,10 +973,7 @@ def verify_backup(
                 ):
                     report.checksum_mismatches.append(name)
                 else:
-                    sha = name.split("/")[-1]
-                    report.changed_locally.append(
-                        next(f["path"] for f in manifest["files"] if f["sha256"] == sha)
-                    )
+                    report.changed_locally.append(path_of[name.split("/")[-1]])
                 progress.finish_item(size, before)
             log(f"checked {len(to_hash)} mismatched object(s) locally in {progress.seconds} s")
     finally:

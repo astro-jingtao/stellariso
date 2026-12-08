@@ -134,9 +134,12 @@ restore_backup("user@host:/path/backups/stellariso/", "restored-db", version=2)
   directories is left out, whatever its name.
 - `verify` checks presence and size (a dry run of the object rsync);
   `--checksum` compares content too (rsync reads every object of the
-  version on both sides) and lists an object whose local file changed
-  since the version was recorded as not judgeable, not as a repository
-  fault. A restore hashes every object it pulls before anything lands, builds
+  version on both sides). A file changed since the version was recorded —
+  to another size, which both modes see, or to other bytes of the same
+  size, which only `--checksum` sees — is listed as not judgeable, not as
+  a repository fault; an object the repository holds at another size than
+  the version recorded is a size mismatch in both modes. A restore hashes
+  every object it pulls before anything lands, builds
   the tree beside the target, and renames it into place — the target
   appears complete or not at all, and must be empty or absent.
 - Long-running database phases — backup `create` hashing, `push` pre-send sha256 checks and transfers, `verify --checksum` (streaming itemized progress plus 30-second heartbeats), `restore` pull/verification/placement, `scan_database` (`db_status.py --stdout` routes progress to `stderr`), `export --checksums all`, `verify_transfer`, `merge_database`, archive downloads, and extraction — log phase start/end lines with elapsed seconds and 30-second progress lines (including mid-file progress on multi-gigabyte files), flushed immediately.

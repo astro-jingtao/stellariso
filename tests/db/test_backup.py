@@ -404,6 +404,73 @@ class TestPushAndVerify:
         assert "1 not judgeable" in report.summary()
         assert main(["verify", str(database), "--destination", repository, "--checksum"]) == 1
         assert "changed locally" in capsys.readouterr().out
+        # the same size: a verification by size has nothing to see
+        assert verify_backup(database, repository, log=lambda _: None).ok
+
+    def test_verify_does_not_charge_a_locally_resized_file_to_the_repository(
+        self, database, repository, capsys
+    ):
+        """A file rewritten to another size since the version was recorded:
+        the staged link shows that size and rsync reports the repository's
+        object as of another size — the local state is what changed, and
+        both verifications list the file as changed locally."""
+        create_backup(database, log=lambda _: None)
+        push_backup(database, repository, log=lambda _: None)
+        path = database / "README.md"
+        path.write_bytes(b"# a database, with a line added since the version\n")
+        for checksum in (False, True):
+            report = verify_backup(database, repository, checksum=checksum, log=lambda _: None)
+            assert not report.ok
+            assert report.size_mismatches == []
+            assert report.checksum_mismatches == []
+            assert report.changed_locally == ["README.md"]
+            summary = report.summary()
+            assert "0 size mismatches" in summary
+            assert "1 not judgeable" in summary
+        assert main(["verify", str(database), "--destination", repository]) == 1
+        out = capsys.readouterr().out
+        assert "changed locally since the version was recorded: README.md" in out
+        assert "size mismatch:" not in out
+
+    def test_verify_still_charges_a_repository_object_of_another_size_to_the_repository(
+        self, database, repository
+    ):
+        """The local file intact and the repository's object of another size
+        — truncated, or extended: a size mismatch of the repository in both
+        verifications, and nothing changed locally."""
+        version = create_backup(database, log=lambda _: None)
+        push_backup(database, repository, log=lambda _: None)
+        short, extended = (f["sha256"] for f in version.manifest["files"][:2])
+        truncated_obj = Path(repository) / _object_path(short)
+        truncated_obj.write_bytes(truncated_obj.read_bytes()[:-1])
+        extended_obj = Path(repository) / _object_path(extended)
+        extended_obj.write_bytes(extended_obj.read_bytes() + b"x")
+        for checksum in (False, True):
+            report = verify_backup(database, repository, checksum=checksum, log=lambda _: None)
+            assert not report.ok
+            assert set(report.size_mismatches) == {
+                f"{short[:2]}/{short}",
+                f"{extended[:2]}/{extended}",
+            }
+            assert report.checksum_mismatches == []
+            assert report.changed_locally == []
+            assert "2 size mismatches" in report.summary()
+
+    def test_verify_judges_the_two_sides_each_on_its_own(self, database, repository):
+        """One file rewritten locally to another size and another object
+        truncated in the repository: each is reported where it belongs."""
+        version = create_backup(database, log=lambda _: None)
+        push_backup(database, repository, log=lambda _: None)
+        (database / "README.md").write_bytes(b"# a database, with a line added since the version\n")
+        sha = version.manifest["files"][1]["sha256"]
+        truncated_obj = Path(repository) / _object_path(sha)
+        truncated_obj.write_bytes(truncated_obj.read_bytes()[:-1])
+        for checksum in (False, True):
+            report = verify_backup(database, repository, checksum=checksum, log=lambda _: None)
+            assert not report.ok
+            assert report.changed_locally == ["README.md"]
+            assert report.size_mismatches == [f"{sha[:2]}/{sha}"]
+            assert report.checksum_mismatches == []
 
     def test_push_refuses_a_version_whose_file_changed_since(self, database, repository):
         create_backup(database, log=lambda *_: None)

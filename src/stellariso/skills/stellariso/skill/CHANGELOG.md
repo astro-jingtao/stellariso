@@ -2,6 +2,11 @@
 
 Notable changes, newest first. Format: skill-forge `templates/changelog.md`.
 
+## 2026-12-09
+
+### Fixed
+- `db_backup.py verify` (and `verify_backup`) reported a file rewritten to another size since its version was recorded as a size mismatch of the repository. Both verifications — by size and by `--checksum` — now list it as changed locally (not judgeable); an object the repository holds at another size than the version recorded is still reported as a size mismatch.
+
 ## 2026-12-08
 
 ### Added
