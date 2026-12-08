@@ -20,11 +20,11 @@ which reads every object on both sides), and a restore pulls the manifest
 and the objects one version references through ``--files-from`` (rsync's
 own progress shown), checks each against its own name, and puts the tree
 in place — nothing of the database is needed, so any pushed version
-restores after the loss of the whole database. A restore says what it is
-doing: one line when each of its three phases starts and ends (with the
-seconds it took), and every half minute inside its loops how many objects
-or files are done — a restore of tens of gigabytes runs for minutes and
-must show that it is moving. The sending side keeps only the manifests
+restores after the loss of the whole database. Every long phase —
+hashing a version's files, pre-send sha256 checks, object pushes and
+pulls, checksum verifications, and restore verification and placement —
+reports when it starts and ends (with elapsed seconds) and logs periodic
+progress every half minute inside loops and streams. The sending side keeps only the manifests
 under ``<db>/backup/`` and stages one version's objects as hard links into
 the database, so a backup costs no local space beyond the manifest. The
 tool state inside the database (``backup/``, ``export/``, ``.staging``,
@@ -55,18 +55,23 @@ from dataclasses import dataclass, field
 import json
 import os
 from pathlib import Path
+import queue
 import re
 import shutil
 import socket
 import subprocess
 import tempfile
+import threading
 import time
+from typing import IO
 
 from stellariso._version import __version__
 from stellariso.database.manifest import utc_now_iso
 from stellariso.database.signature_cache import SIGNATURE_CACHE_NAME, SignatureCache, active_cache
 from stellariso.exceptions import DataIntegrityError
 from stellariso.integrity import sha256_file
+import stellariso.progress as progress_mod
+from stellariso.progress import Progress, say
 
 __all__ = [
     "BackupPushReport",
@@ -96,8 +101,6 @@ _EXCLUDED_FILES = (SIGNATURE_CACHE_NAME,)
 #: never left out whatever its name
 _LOG_SUFFIXES = (".log", ".err", ".out")
 _CHUNK = 1 << 22
-#: seconds between two progress lines of a restore's loops
-_PROGRESS_EVERY = 30.0
 
 
 # -- small pieces -----------------------------------------------------------------
@@ -107,12 +110,6 @@ def _rsync() -> str:
     if shutil.which("rsync") is None:
         raise FileNotFoundError("rsync is not on PATH; the backup channel needs it on both ends")
     return "rsync"
-
-
-def _say(line: str) -> None:
-    """The default log: a line printed at once, so that it keeps its place
-    beside the progress an rsync child writes to the same stream."""
-    print(line, flush=True)
 
 
 def _run(command: list[str], *, log: Callable[[str], None]) -> subprocess.CompletedProcess:
@@ -212,7 +209,7 @@ def _repository_reachable(destination: str, *, log: Callable[[str], None]) -> bo
     return False
 
 
-def remote_versions(destination: str, *, log: Callable[[str], None] = _say) -> list[int]:
+def remote_versions(destination: str, *, log: Callable[[str], None] = say) -> list[int]:
     """Version numbers whose manifest the repository holds."""
     dest = _destination(destination)
     if not _repository_reachable(dest, log=log):
@@ -244,7 +241,7 @@ def remote_versions(destination: str, *, log: Callable[[str], None] = _say) -> l
 
 
 def remote_manifests(
-    destination: str, versions: list[int], *, log: Callable[[str], None] = _say
+    destination: str, versions: list[int], *, log: Callable[[str], None] = say
 ) -> dict[int, dict]:
     """The manifests of the given versions, fetched from the repository with
     one rsync (every manifest is small; one connection serves them all)."""
@@ -294,14 +291,10 @@ class BackupVersion:
         )
 
 
-def _scan(
-    root: Path, *, cache: SignatureCache | None, log: Callable[[str], None]
-) -> tuple[list[dict], list[str], int]:
-    """Every backed-up file with its sha256 — through ``cache`` when one
-    is given, by a full read otherwise; the skipped entries; bytes seen."""
-    files: list[dict] = []
+def _collect_targets(root: Path) -> tuple[list[tuple[Path, Path, int]], list[str]]:
+    """Walk ``root`` once to collect ``(path, rel, size)`` targets and skipped entries."""
+    targets: list[tuple[Path, Path, int]] = []
     skipped: list[str] = []
-    total = 0
     for path in sorted(root.rglob("*")):
         rel = path.relative_to(root)
         if rel.parts[0] in _EXCLUDED_TOP:
@@ -317,12 +310,31 @@ def _scan(
         if len(rel.parts) == 1 and path.suffix in _LOG_SUFFIXES:
             skipped.append(f"{rel.as_posix()} (log)")
             continue
-        size = path.stat().st_size
-        digest = cache.sha256(path) if cache is not None else sha256_file(path, chunk_size=_CHUNK)
-        files.append({"path": rel.as_posix(), "size_bytes": size, "sha256": digest})
-        total += size
+        targets.append((path, rel, path.stat().st_size))
+    return targets, skipped
+
+
+def _scan(
+    root: Path, *, cache: SignatureCache | None, log: Callable[[str], None]
+) -> tuple[list[dict], list[str], int]:
+    """Every backed-up file with its sha256 — through ``cache`` when one
+    is given, by a full read otherwise; the skipped entries; bytes seen."""
+    targets, skipped = _collect_targets(root)
+    total = sum(size for _, _, size in targets)
     how = "through the quick-signature cache" if cache is not None else "by reading every file"
-    log(f"hashed {len(files)} files, {total:,} bytes, under {root} ({how})")
+    log(f"hashing {len(targets)} files, {total:,} bytes, under {root} ({how})")
+    progress = Progress(log, "hashed", "files", total=len(targets), total_bytes=total)
+    files: list[dict] = []
+    for path, rel, size in targets:
+        before = progress.size
+        digest = (
+            cache.sha256(path, on_bytes=progress.advance)
+            if cache is not None
+            else sha256_file(path, chunk_size=_CHUNK, on_bytes=progress.advance)
+        )
+        files.append({"path": rel.as_posix(), "size_bytes": size, "sha256": digest})
+        progress.finish_item(size, before)
+    log(f"hashed {len(files)} files, {total:,} bytes, under {root} ({how}) in {progress.seconds} s")
     return files, skipped, total
 
 
@@ -352,7 +364,7 @@ def create_backup(
     destination: str | None = None,
     dry_run: bool = False,
     cache: bool | SignatureCache = True,
-    log: Callable[[str], None] = _say,
+    log: Callable[[str], None] = say,
 ) -> BackupVersion:
     """Record one version: hash every file, write its manifest under
     ``<db>/backup/versions/``, and (unless ``dry_run``) nothing else.
@@ -450,6 +462,13 @@ def _stage_union(
     root = Path(database)
     objects = staging / "objects"
     objects.mkdir(parents=True, exist_ok=True)
+    size_of: dict[str, int] = {}
+    for manifest in manifests.values():
+        for entry in manifest["files"]:
+            size_of.setdefault(entry["sha256"], entry["size_bytes"])
+    progress = Progress(
+        log, "staged", "objects", total=len(size_of), total_bytes=sum(size_of.values())
+    )
     staged: set[str] = set()
     gone: list[str] = []
     linked = copied = 0
@@ -471,7 +490,11 @@ def _stage_union(
                 shutil.copyfile(source, target)
                 copied += 1
             staged.add(sha)
-    log(f"staged {linked} object(s) by hard link, {copied} by copy, under {staging}")
+            progress.step(entry["size_bytes"])
+    log(
+        f"staged {linked} object(s) by hard link, {copied} by copy, under {staging} "
+        f"in {progress.seconds} s"
+    )
     return staged, sorted(set(gone))
 
 
@@ -483,6 +506,149 @@ def _clean_staging(database: str | Path) -> Path:
     return staging
 
 
+def _drain_lines(stream: IO[str], sink: queue.Queue[str | None]) -> None:
+    try:
+        for line in stream:
+            sink.put(line)
+    finally:
+        stream.close()
+        sink.put(None)
+
+
+def _drain_text(stream: IO[str], sink: list[str]) -> None:
+    try:
+        sink.append(stream.read())
+    finally:
+        stream.close()
+
+
+def _parse_itemize_object(line: str, size_of: dict[str, int]) -> tuple[bool, int | None]:
+    """Classify one rsync itemized line: ``(is_mismatch, object_bytes_or_None)``."""
+    if len(line) < 2 or line[1] != "f" or line[0] not in "<>.":
+        return False, None
+    parts = line.split(maxsplit=1)
+    size = size_of.get(parts[1].split("/")[-1]) if len(parts) == 2 else None
+    return line[0] in "<>", size
+
+
+class _VerifyTracker:
+    """Track streamed rsync verify lines and emit progress or heartbeats."""
+
+    def __init__(
+        self,
+        *,
+        size_of: dict[str, int],
+        mode: str,
+        log: Callable[[str], None],
+        clock: Callable[[], float],
+    ) -> None:
+        self._size_of = size_of
+        self._total = len(size_of)
+        self._total_bytes = sum(size_of.values())
+        self._mode = mode
+        self._log = log
+        self._clock = clock
+        self._started = clock()
+        self._last_reported = self._started
+        self._checked = 0
+        self._checked_bytes = 0
+        self._last_count = 0
+        self.mismatches: list[str] = []
+
+    def next_timeout(self) -> float | None:
+        interval = progress_mod.PROGRESS_EVERY
+        if interval <= 0:
+            return None
+        return max(0.0, interval - (self._clock() - self._last_reported))
+
+    def on_timeout(self) -> None:
+        now = self._clock()
+        elapsed = int(now - self._started)
+        if self._checked > self._last_count:
+            self._log(
+                f"verified {self._checked} of {self._total} objects "
+                f"({self._checked_bytes:,} of {self._total_bytes:,} bytes) in {elapsed} s"
+            )
+            self._last_count = self._checked
+        else:
+            note = f" ({self._checked} of {self._total} reported)" if self._checked else ""
+            self._log(f"verifying {self._total} objects by {self._mode}{note}, {elapsed} s elapsed")
+        self._last_reported = now
+
+    def on_line(self, raw: str) -> None:
+        line = raw.rstrip("\r\n")
+        is_mismatch, obj_bytes = _parse_itemize_object(line, self._size_of)
+        if is_mismatch:
+            self.mismatches.append(line)
+        if obj_bytes is None:
+            return
+        self._checked += 1
+        self._checked_bytes += obj_bytes
+        now = self._clock()
+        if now - self._last_reported >= progress_mod.PROGRESS_EVERY:
+            self._log(
+                f"verified {self._checked} of {self._total} objects "
+                f"({self._checked_bytes:,} of {self._total_bytes:,} bytes) "
+                f"in {int(now - self._started)} s"
+            )
+            self._last_count = self._checked
+            self._last_reported = now
+
+    @property
+    def elapsed(self) -> int:
+        return int(self._clock() - self._started)
+
+
+def _run_verify_rsync(
+    command: list[str],
+    *,
+    size_of: dict[str, int],
+    checksum: bool,
+    log: Callable[[str], None],
+    clock: Callable[[], float] = time.monotonic,
+) -> list[str]:
+    """Run the verify dry-run rsync, streaming stdout while draining stderr,
+    and emitting periodic progress or elapsed-time heartbeats."""
+    mode = "checksum" if checksum else "size"
+    log(" ".join(command))
+    log(f"verifying {len(size_of)} objects ({sum(size_of.values()):,} bytes) by {mode}")
+    proc = subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    lines_q: queue.Queue[str | None] = queue.Queue()
+    stderr_chunks: list[str] = []
+    stdout_thread = threading.Thread(target=_drain_lines, args=(proc.stdout, lines_q), daemon=True)
+    stderr_thread = threading.Thread(
+        target=_drain_text, args=(proc.stderr, stderr_chunks), daemon=True
+    )
+    stdout_thread.start()
+    stderr_thread.start()
+
+    tracker = _VerifyTracker(size_of=size_of, mode=mode, log=log, clock=clock)
+    while True:
+        try:
+            item = lines_q.get(timeout=tracker.next_timeout())
+        except queue.Empty:
+            tracker.on_timeout()
+            continue
+        if item is None:
+            break
+        tracker.on_line(item)
+
+    stdout_thread.join()
+    stderr_thread.join()
+    rc = proc.wait()
+    if rc != 0:
+        raise RuntimeError(f"rsync failed ({rc}): {''.join(stderr_chunks).strip()}")
+    log(f"verified {len(size_of)} objects by {mode} in {tracker.elapsed} s")
+    return tracker.mismatches
+
+
 def _object_rsync(
     staging: Path,
     destination: str,
@@ -490,6 +656,7 @@ def _object_rsync(
     dry_run: bool,
     log: Callable[[str], None],
     checksum: bool = False,
+    size_of: dict[str, int] | None = None,
 ) -> list[str]:
     """The object rsync: a real push (progress shown) or a dry run whose
     itemized output names every object missing or of a different size —
@@ -498,18 +665,23 @@ def _object_rsync(
 
     The itemized lines are the receiver's: ``<f...`` when the repository
     is a remote destination, ``>f...`` when it is a local directory."""
+    itemize = "-ii" if (dry_run and checksum and size_of is not None) else "-i"
     command = [
         _rsync(),
         "-a",
         "-W",  # an object is an immutable whole file: no delta ever applies
         *(["-c"] if checksum else ["--size-only"]),
-        *(["-n", "-i"] if dry_run else ["--progress"]),
+        *(["-n", itemize] if dry_run else ["--progress"]),
         f"{staging / 'objects'}/",
         f"{_destination(destination)}objects/",
     ]
+    if dry_run and size_of is not None:
+        return _run_verify_rsync(command, size_of=size_of, checksum=checksum, log=log)
     log(" ".join(command))
     if not dry_run:
+        started = time.monotonic()
         subprocess.run(command, check=True)
+        log(f"push finished in {int(time.monotonic() - started)} s")
         return []
     result = subprocess.run(command, check=False, capture_output=True, text=True)
     if result.returncode != 0:
@@ -540,16 +712,29 @@ class BackupPushReport:
         return text
 
 
-def _changed_objects(names: list[str], staging: Path) -> list[str]:
+def _changed_objects(names: list[str], staging: Path, *, log: Callable[[str], None]) -> list[str]:
     """The staged objects whose bytes do not hash to their names: the
     staging holds links to the database's files as they are now, and a
     file rewritten since its version was recorded is stored under the
     hash of its former content — an object no restore could accept."""
-    return [
-        name
-        for name in names
-        if sha256_file(staging / "objects" / name, chunk_size=_CHUNK) != name.split("/")[-1]
-    ]
+    if not names:
+        log("checked 0 object(s) to send against their sha256")
+        return []
+    sized = [(name, (staging / "objects" / name).stat().st_size) for name in names]
+    total_bytes = sum(size for _, size in sized)
+    log(f"checking {len(sized)} object(s) to send ({total_bytes:,} bytes) against their sha256")
+    progress = Progress(log, "checked", "objects", total=len(sized), total_bytes=total_bytes)
+    changed = []
+    for name, size in sized:
+        before = progress.size
+        if (
+            sha256_file(staging / "objects" / name, chunk_size=_CHUNK, on_bytes=progress.advance)
+            != name.split("/")[-1]
+        ):
+            changed.append(name)
+        progress.finish_item(size, before)
+    log(f"checked {len(sized)} object(s) to send against their sha256 in {progress.seconds} s")
+    return changed
 
 
 def push_backup(
@@ -557,7 +742,7 @@ def push_backup(
     destination: str,
     *,
     version: int | None = None,
-    log: Callable[[str], None] = _say,
+    log: Callable[[str], None] = say,
 ) -> BackupPushReport:
     """Send the objects of one version and the manifests of every kept
     version the repository then holds completely.
@@ -601,8 +786,7 @@ def push_backup(
         pending = [
             line.split()[-1] for line in _object_rsync(staging, destination, dry_run=True, log=log)
         ]
-        changed = _changed_objects(pending, staging)
-        log(f"checked {len(pending)} object(s) to send against their sha256")
+        changed = _changed_objects(pending, staging, log=log)
         lost = {sha for sha in _object_names(manifests[number]) if sha not in staged}
         lost.update(name.split("/")[-1] for name in changed)
         if lost:
@@ -617,6 +801,11 @@ def push_backup(
         # send bytes that are not what their object name says
         for name in changed:
             (staging / "objects" / name).unlink()
+        send_count = len(pending) - len(changed)
+        send_bytes = sum(
+            (staging / "objects" / name).stat().st_size for name in pending if name not in changed
+        )
+        log(f"pushing {send_count} object(s), {send_bytes:,} bytes, to {destination}")
         _object_rsync(staging, destination, dry_run=False, log=log)
         # an object no file holds any more, or whose staged bytes are not
         # its name's, is in no version's reach after this push
@@ -716,7 +905,7 @@ def verify_backup(
     *,
     version: int | None = None,
     checksum: bool = False,
-    log: Callable[[str], None] = _say,
+    log: Callable[[str], None] = say,
 ) -> BackupVerifyReport:
     """Check that the repository holds every object of one version, and
     the version's manifest.
@@ -742,8 +931,12 @@ def verify_backup(
     staging = _clean_staging(root)
     try:
         report.changed_locally += _stage_objects(root, manifest, staging, log=log)
-        report.objects = len(_object_names(manifest))
-        lines = _object_rsync(staging, destination, dry_run=True, log=log, checksum=checksum)
+        size_of = {entry["sha256"]: entry["size_bytes"] for entry in manifest["files"]}
+        report.objects = len(size_of)
+        lines = _object_rsync(
+            staging, destination, dry_run=True, log=log, checksum=checksum, size_of=size_of
+        )
+        to_hash: list[str] = []
         for line in lines:
             flags, name = line.split(maxsplit=1)
             flags = flags[2:]  # past ">f": c checksum, s size, + absent
@@ -751,13 +944,30 @@ def verify_backup(
                 report.missing.append(name)
             elif "s" in flags:
                 report.size_mismatches.append(name)
-            elif sha256_file(staging / "objects" / name, chunk_size=_CHUNK) == name.split("/")[-1]:
-                report.checksum_mismatches.append(name)
             else:
-                sha = name.split("/")[-1]
-                report.changed_locally.append(
-                    next(f["path"] for f in manifest["files"] if f["sha256"] == sha)
-                )
+                to_hash.append(name)
+        if to_hash:
+            hash_bytes = sum((staging / "objects" / n).stat().st_size for n in to_hash)
+            log(f"checking {len(to_hash)} mismatched object(s) ({hash_bytes:,} bytes) locally")
+            progress = Progress(
+                log, "checked", "objects", total=len(to_hash), total_bytes=hash_bytes
+            )
+            for name in to_hash:
+                obj = staging / "objects" / name
+                size = obj.stat().st_size
+                before = progress.size
+                if (
+                    sha256_file(obj, chunk_size=_CHUNK, on_bytes=progress.advance)
+                    == name.split("/")[-1]
+                ):
+                    report.checksum_mismatches.append(name)
+                else:
+                    sha = name.split("/")[-1]
+                    report.changed_locally.append(
+                        next(f["path"] for f in manifest["files"] if f["sha256"] == sha)
+                    )
+                progress.finish_item(size, before)
+            log(f"checked {len(to_hash)} mismatched object(s) locally in {progress.seconds} s")
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     log(report.summary())
@@ -786,57 +996,13 @@ class RestoreReport:
         )
 
 
-class _Progress:
-    """How far one loop of a restore has got. The loop says so every
-    ``_PROGRESS_EVERY`` seconds — a phase of minutes must show that it is
-    still moving."""
-
-    def __init__(
-        self,
-        log: Callable[[str], None],
-        verb: str,
-        noun: str,
-        *,
-        total: int,
-        total_bytes: int,
-        clock: Callable[[], float] = time.monotonic,
-    ) -> None:
-        self._log = log
-        self._verb = verb
-        self._noun = noun
-        self._total = total
-        self._total_bytes = total_bytes
-        self._clock = clock
-        self._started = clock()
-        self._reported = self._started
-        self.count = 0
-        self.size = 0
-
-    def step(self, size: int) -> None:
-        """One more step is done, of ``size`` bytes."""
-        self.count += 1
-        self.size += size
-        now = self._clock()
-        if now - self._reported >= _PROGRESS_EVERY:
-            self._log(
-                f"{self._verb} {self.count} of {self._total} {self._noun} "
-                f"({self.size:,} of {self._total_bytes:,} bytes) in {self.seconds} s"
-            )
-            self._reported = now
-
-    @property
-    def seconds(self) -> int:
-        """Whole seconds since the loop started."""
-        return int(self._clock() - self._started)
-
-
 def restore_backup(
     destination: str,
     target: str | Path,
     *,
     version: int | None = None,
     keep_cache: bool = False,
-    log: Callable[[str], None] = _say,
+    log: Callable[[str], None] = say,
 ) -> RestoreReport:
     """Rebuild one version's tree under ``target`` from the repository.
 
@@ -959,13 +1125,17 @@ def _restore_into(
     _pull(dest, listing, cache, count=len(objects), byte_total=pulled_bytes, log=log)
 
     log(f"verifying {len(objects)} objects against their sha256")
-    progress = _Progress(log, "verified", "objects", total=len(objects), total_bytes=pulled_bytes)
+    progress = Progress(log, "verified", "objects", total=len(objects), total_bytes=pulled_bytes)
     bad = []
     for sha in objects:
         pulled = cache / _object_path(sha)
-        if not pulled.is_file() or sha256_file(pulled, chunk_size=_CHUNK) != sha:
+        before = progress.size
+        if (
+            not pulled.is_file()
+            or sha256_file(pulled, chunk_size=_CHUNK, on_bytes=progress.advance) != sha
+        ):
             bad.append(sha)
-        progress.step(size_of[sha])
+        progress.finish_item(size_of[sha], before)
     if bad:
         raise DataIntegrityError(
             f"{len(bad)} object(s) of version {number} are missing or fail their sha256 in "
@@ -975,7 +1145,7 @@ def _restore_into(
 
     report = RestoreReport(version=number, target=root)
     log(f"placing {len(files)} files")
-    progress = _Progress(
+    progress = Progress(
         log, "placed", "files", total=len(files), total_bytes=sum(size for _, _, size in files)
     )
     # an object shared by several files is copied for every use but its last,
@@ -1014,7 +1184,7 @@ def list_backups(
     database: str | Path | None = None,
     destination: str | None = None,
     *,
-    log: Callable[[str], None] = _say,
+    log: Callable[[str], None] = say,
 ) -> str:
     """A human listing of the versions kept locally and in the repository."""
     lines = []

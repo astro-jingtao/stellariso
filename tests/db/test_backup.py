@@ -21,7 +21,7 @@ from tools.database.db_backup import main
 
 from stellariso.database.backup import (
     _object_path,
-    _Progress,
+    _run_verify_rsync,
     _stage_objects,
     create_backup,
     list_backups,
@@ -36,6 +36,7 @@ from stellariso.database.backup import (
 from stellariso.database.signature_cache import SIGNATURE_CACHE_NAME, SignatureCache
 from stellariso.exceptions import DataIntegrityError
 from stellariso.integrity import sha256_file
+from stellariso.progress import Progress
 
 pytestmark = pytest.mark.skipif(shutil.which("rsync") is None, reason="rsync is not on PATH")
 
@@ -510,7 +511,7 @@ class TestProgress:
         fell inside it."""
         now = [0.0]
         lines: list[str] = []
-        progress = _Progress(
+        progress = Progress(
             lines.append, "verified", "objects", total=10, total_bytes=100, clock=lambda: now[0]
         )
         for _ in range(4):
@@ -532,6 +533,97 @@ class TestProgress:
         now[0] = 60.0
         progress.step(10)
         assert lines[-1] == "verified 10 of 10 objects (100 of 100 bytes) in 60 s"
+
+    def test_create_reports_start_beats_and_end(self, database, monkeypatch):
+        monkeypatch.setattr("stellariso.progress.PROGRESS_EVERY", 0.0)
+        lines: list[str] = []
+        version = create_backup(database, cache=False, log=lines.append)
+        n_files = version.manifest["totals"]["files"]
+        total_bytes = version.manifest["totals"]["bytes"]
+        assert lines[0] == (
+            f"hashing {n_files} files, {total_bytes:,} bytes, under {database} "
+            "(by reading every file)"
+        )
+        beats = [ln for ln in lines if ln.startswith("hashed ") and " of " in ln]
+        assert len(beats) == n_files
+        assert re.fullmatch(
+            rf"hashed {n_files} of {n_files} files \({total_bytes:,} of {total_bytes:,} bytes\) in \d+ s",
+            beats[-1],
+        )
+        assert re.search(
+            rf"^hashed {n_files} files, {total_bytes:,} bytes, under .* in \d+ s$",
+            lines[-2],
+        )
+
+    def test_push_reports_pre_send_check_and_transfer_phases(
+        self, database, repository, monkeypatch
+    ):
+        version = create_backup(database, log=lambda _: None)
+        n_objects = version.manifest["totals"]["objects"]
+        monkeypatch.setattr("stellariso.progress.PROGRESS_EVERY", 0.0)
+        lines: list[str] = []
+        push_backup(database, repository, log=lines.append)
+        assert any(ln.startswith(f"checking {n_objects} object(s) to send (") for ln in lines)
+        check_beats = [ln for ln in lines if ln.startswith("checked ") and " of " in ln]
+        assert len(check_beats) == n_objects
+        assert any(
+            re.fullmatch(
+                rf"checked {n_objects} object\(s\) to send against their sha256 in \d+ s", ln
+            )
+            for ln in lines
+        )
+        assert any(ln.startswith(f"pushing {n_objects} object(s), ") for ln in lines)
+        assert any(re.fullmatch(r"push finished in \d+ s", ln) for ln in lines)
+
+    def test_verify_reports_phases_for_size_and_checksum(self, database, repository):
+        create_backup(database, log=lambda _: None)
+        push_backup(database, repository, log=lambda _: None)
+        for checksum, mode in ((False, "size"), (True, "checksum")):
+            lines: list[str] = []
+            report = verify_backup(database, repository, checksum=checksum, log=lines.append)
+            assert report.ok
+            assert any(
+                re.fullmatch(rf"verifying 5 objects \([\d,]+ bytes\) by {mode}", ln) for ln in lines
+            )
+            assert any(re.fullmatch(rf"verified 5 objects by {mode} in \d+ s", ln) for ln in lines)
+
+    def test_verify_stream_counts_itemize_objects_and_emits_silent_heartbeat(self, monkeypatch):
+        sha_a = "a" * 64
+        sha_b = "b" * 64
+        size_of = {sha_a: 100, sha_b: 250}
+        # Streaming `-ii` output (unchanged `.f` + mismatch `<fc...`)
+        monkeypatch.setattr("stellariso.progress.PROGRESS_EVERY", 0.0)
+        lines: list[str] = []
+        emit_script = (
+            f"print('.d          ./'); "
+            f"print('.f          aa/{sha_a}'); "
+            f"print('<fc........ bb/{sha_b}')"
+        )
+        mismatches = _run_verify_rsync(
+            [sys.executable, "-c", emit_script],
+            size_of=size_of,
+            checksum=True,
+            log=lines.append,
+        )
+        assert mismatches == [f"<fc........ bb/{sha_b}"]
+        beats = [ln for ln in lines if ln.startswith("verified ") and " of " in ln]
+        assert len(beats) == 2
+        assert beats[0].startswith("verified 1 of 2 objects (100 of 350 bytes)")
+        assert beats[1].startswith("verified 2 of 2 objects (350 of 350 bytes)")
+
+        # Silent subprocess (lookahead or openrsync): heartbeat fires on interval
+        monkeypatch.setattr("stellariso.progress.PROGRESS_EVERY", 0.05)
+        silent_lines: list[str] = []
+        mismatches = _run_verify_rsync(
+            [sys.executable, "-c", "import time; time.sleep(0.18)"],
+            size_of=size_of,
+            checksum=True,
+            log=silent_lines.append,
+        )
+        assert mismatches == []
+        heartbeats = [ln for ln in silent_lines if "elapsed" in ln]
+        assert heartbeats
+        assert heartbeats[0].startswith("verifying 2 objects by checksum, ")
 
 
 class TestRestore:
@@ -686,7 +778,7 @@ class TestRestore:
         push_backup(database, repository, log=lambda _: None)
         files = version.manifest["files"]
         objects = {f["sha256"]: f["size_bytes"] for f in files}
-        monkeypatch.setattr("stellariso.database.backup._PROGRESS_EVERY", 0.0)
+        monkeypatch.setattr("stellariso.progress.PROGRESS_EVERY", 0.0)
         lines: list[str] = []
         restore_backup(repository, tmp_path / "restored", log=lines.append)
         beats = [line for line in lines if " of " in line]
@@ -827,3 +919,35 @@ class TestTool:
         marks = [tag for line in lines for prefix, tag in tags.items() if line.startswith(prefix)]
         assert marks == ["pulling", "rsync", "pull done"]
         assert _restored(tmp_path / "restored") == _backed_up(database)
+
+    def test_backup_command_flushes_summary_before_push_rsync_in_a_redirect(
+        self, database, repository, tmp_path, monkeypatch
+    ):
+        wrapper = tmp_path / "bin" / "rsync"
+        wrapper.parent.mkdir()
+        wrapper.write_text(
+            f'#!/bin/sh\n{shutil.which("rsync")} "$@"\n'
+            'case " $* " in *" --progress "*) echo "push rsync ran" ;; esac\n',
+            encoding="utf-8",
+        )
+        wrapper.chmod(0o755)
+        monkeypatch.setenv("PATH", f"{wrapper.parent}{os.pathsep}{os.environ['PATH']}")
+        script = Path(main.__code__.co_filename)
+        result = subprocess.run(
+            [sys.executable, str(script), "backup", str(database), "--destination", repository],
+            check=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        assert result.returncode == 0, result.stderr
+        lines = [line for line in result.stdout.replace("\r", "\n").splitlines() if line.strip()]
+        tags = {
+            "version 1 of ": "summary",
+            "pushing ": "pushing",
+            "push rsync ran": "rsync",
+            "push finished": "push done",
+        }
+        marks = [tag for line in lines for prefix, tag in tags.items() if line.startswith(prefix)]
+        assert marks == ["summary", "pushing", "rsync", "push done"]

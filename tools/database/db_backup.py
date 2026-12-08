@@ -48,6 +48,7 @@ from stellariso.database.backup import (
     verify_backup,
 )
 from stellariso.exceptions import DataIntegrityError
+from stellariso.progress import say
 
 
 def _cmd_backup(args: argparse.Namespace) -> int:
@@ -57,7 +58,7 @@ def _cmd_backup(args: argparse.Namespace) -> int:
         dry_run=args.dry_run,
         cache=not args.no_cache,
     )
-    print(("planned " if args.dry_run else "") + version.summary())
+    say(("planned " if args.dry_run else "") + version.summary())
     if args.destination is not None and not args.dry_run:
         report = push_backup(args.database, args.destination, version=version.number)
         return 0 if not report.unrestorable else 1
@@ -71,7 +72,7 @@ def _cmd_create(args: argparse.Namespace) -> int:
         dry_run=args.dry_run,
         cache=not args.no_cache,
     )
-    print(("planned " if args.dry_run else "") + version.summary())
+    say(("planned " if args.dry_run else "") + version.summary())
     return 0
 
 
