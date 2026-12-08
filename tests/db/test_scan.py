@@ -14,6 +14,7 @@ from __future__ import annotations
 import gzip
 import json
 from pathlib import Path
+import sys
 
 import pytest
 from tools.database.db_status import main as status_main
@@ -454,6 +455,21 @@ class TestRendering:
         assert machine["totals"]["missing_part_fetches"] == 941 + 6 + 10
 
 
+class _StdoutAs:
+    """``sys.stdout`` as the tool sees it: every access goes to the stream
+    pytest captured, ``isatty`` answers as given."""
+
+    def __init__(self, stream: object, tty: bool) -> None:
+        self._stream = stream
+        self._tty = tty
+
+    def isatty(self) -> bool:
+        return self._tty
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._stream, name)
+
+
 class TestScanProgress:
     def test_scan_reports_per_family_phases_and_beats(self, db: Path, monkeypatch):
         cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
@@ -476,11 +492,44 @@ class TestScanProgress:
         )
         assert capsys.readouterr().out == ""
 
-    def test_cli_stdout_routes_scan_progress_to_stderr(self, db: Path, capsys):
+    def test_cli_stdout_keeps_a_redirected_stdout_markdown_alone(self, db, capsys, monkeypatch):
+        """``--stdout > status.md``, or into a pipe: stdout carries the
+        markdown alone and the scan's progress goes to stderr."""
+        monkeypatch.setattr(sys, "stdout", _StdoutAs(sys.stdout, tty=False))
         cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
         _write_product(db, WEB.key, cell.label, _expected(cell))
         assert status_main([str(db), "--families", "parsec", "--no-cache", "--stdout"]) == 0
         captured = capsys.readouterr()
         assert captured.out.startswith("# stellariso database status\n")
+        assert captured.out.endswith("\n")
         assert "scanning parsec:" not in captured.out
         assert "scanning parsec:" in captured.err
+
+    def test_cli_stdout_shares_a_terminal_with_the_progress(self, db, capsys, monkeypatch):
+        """``--stdout`` on a terminal: the progress precedes the report on
+        stdout and nothing goes to stderr."""
+        monkeypatch.setattr(sys, "stdout", _StdoutAs(sys.stdout, tty=True))
+        cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
+        _write_product(db, WEB.key, cell.label, _expected(cell))
+        assert status_main([str(db), "--families", "parsec", "--no-cache", "--stdout"]) == 0
+        captured = capsys.readouterr()
+        assert captured.err == ""
+        head, separator, report_text = captured.out.partition("# stellariso database status\n")
+        assert separator  # the report follows the progress on the same stream
+        assert "Database: `" in report_text
+        assert "incomplete (log ok; linear missing)" in report_text
+        head_lines = head.splitlines()
+        assert head_lines[0].startswith("scanning parsec:")
+        assert head_lines[-1].startswith("scanned parsec: 1 product(s) in ")
+
+    def test_cli_without_stdout_logs_the_progress_on_stdout(self, db, capsys, monkeypatch):
+        """Writing the files (the default): the progress and the digest
+        share stdout, a terminal or not."""
+        monkeypatch.setattr(sys, "stdout", _StdoutAs(sys.stdout, tty=False))
+        cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
+        _write_product(db, WEB.key, cell.label, _expected(cell))
+        assert status_main([str(db), "--families", "parsec", "--no-cache"]) == 0
+        captured = capsys.readouterr()
+        assert "scanning parsec:" in captured.out
+        assert (db / "db_status.md").is_file()
+        assert captured.err == ""
