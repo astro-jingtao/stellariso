@@ -274,8 +274,15 @@ def field_spec_dict(backend: str, product: str) -> dict[str, FieldSpec]:
 def phase_mapping(backend: str, product: str, variant: str = "standard") -> PhaseMapping:
     """The product's versioned native-phase-code -> unified-stage mapping.
 
-    ``variant`` selects between a product's declared mappings when it
-    declares more than one.
+    Parameters
+    ----------
+    backend
+        The model family the product belongs to.
+    product
+        The product whose mapping is returned.
+    variant
+        Selects between a product's declared mappings when it declares
+        more than one; ``"standard"`` is the default.
     """
     # unified imports this package at module level — cycle breaker, one side
     # must stay function-local
@@ -321,11 +328,18 @@ def _when_passes(when: Mapping[str, str], dynamic: Mapping[str, Any]) -> bool:
 
 
 def _choose(entry: dict, dynamic: Mapping[str, Any]) -> dict | None:
-    """Resolve an entry's variants against the reader-supplied values.
+    """Resolve an entry's variants against the reader-supplied values, or
+    return ``None`` when the entry does not apply.
 
-    ``when`` on the entry itself gates the whole entry; ``alternatives``
-    are tried in order, the first whose ``when`` passes wins, and an
-    alternative without ``when`` always passes (put it last as fallback).
+    Parameters
+    ----------
+    entry
+        One registry parameter entry. ``when`` on the entry itself gates
+        the whole entry; ``alternatives`` are tried in order, the first
+        whose ``when`` passes wins, and an alternative without ``when``
+        always passes (put it last as fallback).
+    dynamic
+        The reader-supplied values a ``when`` condition is judged against.
     """
     when = entry.get("when")
     if when is not None and not _when_passes(when, dynamic):
@@ -400,12 +414,21 @@ def resolve_parameters(
 ) -> tuple[ParameterSpec, ...]:
     """Build the product's ParameterSpecs from registry templates.
 
-    ``dynamic`` carries the values only the data files know, keyed by
-    parameter name (e.g. ``{"log_age": (9.0, 9.5), "initial_z": 0.0152}``);
-    everything static (roles, relations, implicit parameters) comes from
-    the registry. Omitting a key selects the registry's fallback variant
-    for parameters that declare one, and is an error for parameters whose
-    value must come from the file.
+    Everything static (roles, relations, implicit parameters) comes from
+    the registry.
+
+    Parameters
+    ----------
+    backend
+        The model family the product belongs to.
+    product
+        The product whose parameter specs are built.
+    dynamic
+        The values only the data files know, keyed by parameter name
+        (e.g. ``{"log_age": (9.0, 9.5), "initial_z": 0.0152}``).
+        Omitting a key selects the registry's fallback variant for
+        parameters that declare one, and is an error for parameters
+        whose value must come from the file.
     """
     prod = _product(backend, product)
     specs = []

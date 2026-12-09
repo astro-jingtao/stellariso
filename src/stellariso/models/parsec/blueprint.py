@@ -622,9 +622,17 @@ class Cell:
 
 
 def cells(track_set: TrackSet | str, *, sparse: bool = False) -> tuple[Cell, ...]:
-    """The designed cells of one set at full axis extent; ``sparse``
-    selects the secondary tier's initial [M/H] slice instead (every
-    other axis still at full extent)."""
+    """The designed cells of one set at full axis extent.
+
+    Parameters
+    ----------
+    track_set
+        The track set designed, by key or as a :class:`TrackSet`.
+    sparse
+        Select the secondary tier's initial [M/H] slice instead (every
+        other axis still at full extent); only a secondary set has such
+        a slice.
+    """
     ts = TRACK_SETS[track_set] if isinstance(track_set, str) else track_set
     if sparse and ts.tier != "secondary":
         raise ValueError(
@@ -655,11 +663,19 @@ def fetch_cells(track_set: TrackSet | str, *, sparse: bool | None = None) -> tup
     A declared subset of the design, never a different design: the eta
     axis is fetched at :data:`FETCH_ETA_VALUES` (canonical where inert)
     and dust/LPV at their canonical values, over the tier's [M/H] extent
-    — full for primary sets, the sparse slice for secondary ones (the
-    default; pass ``sparse=False`` for a secondary set's completion
-    stage, which fetches the full designed extent). Every fetch-stage
-    cell is a designed cell, so completing the remaining axis values
-    later changes nothing about the layout.
+    — full for primary sets, the sparse slice for secondary ones. Every
+    fetch-stage cell is a designed cell, so completing the remaining
+    axis values later changes nothing about the layout.
+
+    Parameters
+    ----------
+    track_set
+        The track set fetched, by key or as a :class:`TrackSet`.
+    sparse
+        Fetch only the secondary tier's initial [M/H] slice; ``None``
+        (the default) takes the slice for a secondary set and the full
+        extent for a primary one, and ``False`` fetches a secondary
+        set's full designed extent — its completion stage.
     """
     ts = TRACK_SETS[track_set] if isinstance(track_set, str) else track_set
     if sparse is None:

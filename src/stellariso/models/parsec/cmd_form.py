@@ -672,12 +672,24 @@ def _default_session() -> requests.Session:
 class CmdFormClient:
     """Submits the CMD form and fetches the computed table.
 
-    Parameters mirror the wire: ``cmd_version`` selects the endpoint,
-    ``submit_timeout`` / ``download_timeout`` bound the synchronous job
-    and the output download, and ``check_form`` GETs the form before
-    submitting to verify the payload names against the live form (the
-    upstream once renamed the isochrone range fields; stale payloads run
-    fine and return empty tables).
+    Parameters
+    ----------
+    cmd_version
+        The CMD version whose endpoint is submitted to.
+    session
+        The HTTP session used; without one, a session with the form
+        request headers and the form host's bundled TLS intermediate is
+        made.
+    submit_timeout
+        Seconds the synchronous job submission may take.
+    download_timeout
+        Seconds the output download — and the form GET of ``check_form``
+        — may take.
+    check_form
+        GET the form before submitting to verify the payload names
+        against the live form (the default; the upstream once renamed
+        the isochrone range fields, and stale payloads run fine and
+        return empty tables).
     """
 
     def __init__(

@@ -49,10 +49,21 @@ def download_file(
     The digest is computed over the bytes as they arrive, so callers
     record integrity without a second read. The file lands at its final
     name only after the transfer completes (``.part`` during).
-    ``timeout`` is requests' connect/read timeout (a pair separates the
-    two; a caller that tries several hosts wants the connect side short).
-    When ``log`` is provided, start, periodic byte progress, and completion
-    lines are emitted.
+
+    Parameters
+    ----------
+    url
+        The remote file's URL.
+    target
+        The local path the file lands at.
+    session
+        The requests session the download goes through.
+    timeout
+        requests' connect/read timeout; a pair separates the two (a
+        caller that tries several hosts wants the connect side short).
+    log
+        When given, start, periodic byte progress, and completion lines
+        are reported to it; ``None`` (the default) reports nothing.
     """
     digest = hashlib.sha256()
     tmp = target.with_suffix(target.suffix + ".part")
@@ -94,12 +105,20 @@ def sha256_file(
 
 
 def verify_checksum(path: str | Path, expected: str | None) -> str:
-    """Verify ``path`` against ``expected`` (hex sha256).
+    """Verify a file against an expected sha256 and return the file's
+    actual checksum.
 
-    Returns the file's actual checksum. A mismatch raises
-    :class:`DataIntegrityError`; a missing expectation returns the actual
-    checksum unchanged (callers decide whether to warn — upstreams that
-    publish no checksums are recorded, never silently trusted).
+    A mismatch raises :class:`DataIntegrityError`.
+
+    Parameters
+    ----------
+    path
+        The file hashed.
+    expected
+        The recorded hex sha256; when none is given, the actual checksum
+        is returned unchanged and callers decide whether to warn —
+        upstreams that publish no checksums are recorded, never silently
+        trusted.
     """
     actual = sha256_file(path)
     if expected is not None and actual.lower() != expected.lower():

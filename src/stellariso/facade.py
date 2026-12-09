@@ -55,13 +55,29 @@ class UnifiedIso(IsochroneGrid, ABC):
     ) -> float:
         """One quantity at (initial mass, grid coordinates).
 
-        ``log_age`` and any backend coordinate (MIST: ``initial_feh``,
-        ``alpha_fe``, ``initial_rotation``; PARSEC: ``initial_z``; Padova:
-        ``initial_z``, plus ``overshoot`` for 2000) select the
-        isochrone — ``nearest`` warns and records any snapping, ``exact``
-        requires an available grid point. ``interp`` chooses the
-        within-isochrone method (``linear`` or ``pchip``). The interpolation
-        record of the last call is kept on ``self.last_record``.
+        The interpolation record of the last call is kept on
+        ``self.last_record``.
+
+        Parameters
+        ----------
+        field
+            The unified field queried.
+        mass
+            The initial mass interpolated at.
+        log_age
+            The isochrone's log10 age; the backend coordinates below select
+            the rest.
+        interp
+            The within-isochrone method: ``linear`` or ``pchip``.
+        selection
+            ``nearest`` (the default) snaps each coordinate to the nearest
+            available value and warns and records any snapping; ``exact``
+            requires an available grid point.
+        **coordinates
+            The backend coordinates that select the isochrone (MIST:
+            ``initial_feh``, ``alpha_fe``, ``initial_rotation``; PARSEC:
+            ``initial_z``; Padova: ``initial_z``, plus ``overshoot`` for
+            2000).
         """
         value, _ = self.get_detailed(
             field, mass, log_age, interp=interp, selection=selection, **coordinates
@@ -159,7 +175,13 @@ class MistIso(UnifiedIso):
 
         MIST data is not fetched on demand: build a local database with
         ``stellariso.build_database(database=...)`` (the complete published
-        tarballs) and load from it, or pass ``paths`` of files you hold.
+        tarballs) and load from it, or pass the files you hold.
+
+        Parameters
+        ----------
+        paths
+            The MIST isochrone files of one product, or directories
+            holding them; required — there is nothing to load without.
         """
         if paths is None:
             raise ValueError(
@@ -186,7 +208,13 @@ class PadovaIso(UnifiedIso):
         phase field requires), ``padova/1994`` is the ``table1``..
         ``table6`` files whose canonical names carry each table's (Z, Y).
         Obtain them from the catalogs (a local database built with
-        ``stellariso.build_database`` archives both) and pass the paths.
+        ``stellariso.build_database`` archives both).
+
+        Parameters
+        ----------
+        paths
+            Those catalog files, or directories holding them; required —
+            the archives are never fetched on demand.
         """
         if paths is None:
             raise ValueError(
@@ -212,9 +240,14 @@ class ParsecIso(UnifiedIso):
         the official CMD web form on request. Fetch tables with the form
         client (``stellariso.models.parsec.cmd_form``, CLI
         ``tools/database/fetch_parsec_isochrones.py``) or submit the form in a
-        browser, then pass the downloaded ``output*.dat`` here; hand-
-        obtained tables can be registered into a database with
-        ``register_local_product``.
+        browser; hand-obtained tables can be registered into a database
+        with ``register_local_product``.
+
+        Parameters
+        ----------
+        paths
+            The downloaded ``output*.dat`` tables, or directories holding
+            them; required — nothing is fetched on demand.
         """
         if paths is None:
             raise ValueError(
@@ -245,14 +278,24 @@ def construct(
 ) -> UnifiedIso:
     """Build the unified point-query facade for one model product.
 
-    ``model`` is version-qualified: ``"mist/1.2"``, ``"parsec/v1.2S+COLIBRI
-    PR16"``. The release part is validated against what the files state
-    about themselves — a mismatch fails loudly.
+    Data comes from local files or from a built database, never from the
+    network; the release stated in ``model`` is validated against what the
+    files state about themselves — a mismatch fails loudly.
 
-    Data comes either from ``paths`` (files or directories you hold) or
-    from a ``database`` built with ``stellariso.build_database`` (use
-    ``label`` to pick one product when a release publishes several, e.g.
-    rotation sets); never from the network.
+    Parameters
+    ----------
+    model
+        Version-qualified: ``"mist/1.2"``, ``"parsec/v1.2S+COLIBRI PR16"``.
+    paths
+        Files or directories of the product that you hold; not together
+        with ``database``.
+    database
+        A database built with ``stellariso.build_database``, given as the
+        opened object or as its path; not together with ``paths``.
+    label
+        With ``database``: picks one product when a release publishes
+        several (e.g. rotation sets); required only where the choice is
+        not unique.
     """
     family, release = parse_model_spec(model)
     if release is None:

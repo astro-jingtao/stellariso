@@ -25,15 +25,27 @@ def discard(line: str) -> None:
 
 
 def reporter(log: Callable[[str], None] | None) -> Callable[[str], None]:
-    """The callable to log with: ``log`` itself, or :func:`discard` when the
-    caller passed ``None`` and turned the reporting off."""
+    """The callable to log with.
+
+    Parameters
+    ----------
+    log
+        The callable itself, or :func:`discard` when the caller passed
+        ``None`` and turned the reporting off.
+    """
     return discard if log is None else log
 
 
 def is_off(log: Callable[[str], None] | None) -> bool:
-    """Whether the reporting is off: ``log`` is ``None`` or the discard a
-    ``log=None`` caller selected — a child process's own progress then goes
-    nowhere too."""
+    """Whether the reporting is off.
+
+    Parameters
+    ----------
+    log
+        ``None``, or the :func:`discard` a ``log=None`` caller selected
+        through :func:`reporter` — a child process's own progress then
+        goes nowhere too.
+    """
     return log is None or log is discard
 
 
@@ -52,10 +64,29 @@ class Progress:
     """Time-based progress tracker for loops and byte streams.
 
     Emits a line whenever ``every`` seconds have elapsed since the
-    previous report (default: :data:`PROGRESS_EVERY`, read dynamically so
-    tests can override it). Supports item+byte loops (:meth:`step`, with
-    optional mid-item :meth:`advance` calls for multi-GB files) as well as
-    bytes-only streams (``total=None``, updated via :meth:`advance`).
+    previous report. Supports item+byte loops (:meth:`step`, with
+    optional mid-item :meth:`advance` calls for multi-GB files) as well
+    as bytes-only streams (``total=None``, updated via :meth:`advance`).
+
+    Parameters
+    ----------
+    log
+        The callable each report line goes to.
+    verb
+        The first word of a report line (``"hashed"``, ``"verified"``).
+    noun
+        What is counted (``"files"``, ``"objects"``); used when ``total``
+        is given.
+    total
+        The number of items expected; ``None`` for a bytes-only stream.
+    total_bytes
+        The number of bytes expected, when known.
+    every
+        Seconds between two reports: :data:`PROGRESS_EVERY` by default,
+        read dynamically so tests can override it; a callable is asked
+        each time.
+    clock
+        The clock read, :func:`time.monotonic` by default.
     """
 
     def __init__(

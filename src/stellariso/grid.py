@@ -256,12 +256,17 @@ class IsochroneGrid:
 def open_grid(path: str | os.PathLike, model: str | None = None) -> IsochroneGrid:
     """Open a local grid from a file or directory of files.
 
-    With ``model`` given (family only, ``"mist"``, or version-qualified,
-    ``"mist/1.2"``), the corresponding backend reads every file it
-    recognizes under ``path``; a stated release is validated against the
-    files' own identity. Without ``model``, every registered backend
-    sniffs the sources; exactly one must claim them
-    (``AmbiguousFormatError`` otherwise, ``UnrecognizedFormatError`` if none).
+    Parameters
+    ----------
+    path
+        One isochrone file, or a directory whose files are read.
+    model
+        Family only (``"mist"``) or version-qualified (``"mist/1.2"``):
+        that backend reads every file it recognizes under ``path``, and a
+        stated release is validated against the files' own identity.
+        Without it, every registered backend sniffs the sources and
+        exactly one must claim them (``AmbiguousFormatError`` otherwise,
+        ``UnrecognizedFormatError`` if none).
     """
     p = Path(path)
     if model is not None:

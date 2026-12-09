@@ -157,11 +157,26 @@ class Isochrone:
         method: str = "linear",
         record: bool = False,
     ) -> Any:
-        """Interpolate fields at one initial mass within this isochrone.
+        """Interpolate fields at one mass within this isochrone.
 
-        Returns a dict of field values (or the single value when ``fields``
-        is a string); with ``record=True`` returns ``(values, record)``.
-        No extrapolation; see :mod:`stellariso.interp`.
+        Returns a dict of field values, or the single value when one field
+        is asked for as a string; no extrapolation (see
+        :mod:`stellariso.interp`).
+
+        Parameters
+        ----------
+        mass
+            The value of ``coordinate`` interpolated at — the initial mass.
+        fields
+            The unified field(s) interpolated: a name, or an iterable of
+            names; by default every field but the discrete stage fields.
+        coordinate
+            The isochrone column ``mass`` is a value of; the initial mass.
+        method
+            The within-isochrone method: ``linear`` or ``pchip``.
+        record
+            With ``True``, ``(values, record)`` is returned instead of the
+            values alone.
         """
         # interp imports Isochrone from here — cycle breaker, one side must
         # stay function-local
