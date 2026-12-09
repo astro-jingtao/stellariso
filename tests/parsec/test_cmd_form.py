@@ -67,12 +67,17 @@ class _StubSession:
 
 
 def _mini_form(without: str = "") -> str:
-    """A synthetic form page declaring the payload's controls (minus one).
+    """A synthetic form page declaring the payload's controls.
 
     Documented format-equivalent synthetic HTML (fixture README): exercises
     the name extraction including the noise it must skip (a <meta name=>
-    attribute, a reset button). ``without`` drops one control to simulate
-    upstream drift.
+    attribute, a reset button).
+
+    Parameters
+    ----------
+    without
+        A control to drop from the page, to simulate upstream drift; none
+        when empty.
     """
     names = [n for n in DEFAULT_FIELDS if n not in ("submit_form", without)]
     controls = "".join(f'<input name="{n}">' for n in names)
