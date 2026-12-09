@@ -92,9 +92,18 @@ class SignatureCache:
     canonicalized the same way ``file_quick_signature`` canonicalizes
     files, so every alias of the database produces the same keys).
     Each key's payload is the fact dictionary of the classification
-    layer. ``writable=False`` serves and records in memory but never
-    saves. A corrupt store file raises (a damaged accelerator is
+    layer. A corrupt store file raises (a damaged accelerator is
     surfaced, never silently dropped).
+
+    Parameters
+    ----------
+    root
+        The database root: the store file lives there, and the keys are
+        the paths relative to it.
+    writable
+        Load, serve recorded answers, record computed ones and save when
+        dirty (the default); ``False`` serves and records in memory but
+        never saves.
     """
 
     def __init__(self, root: str | Path, *, writable: bool = True) -> None:
@@ -138,12 +147,20 @@ class SignatureCache:
         return digest
 
     def fact(self, path: str | Path, name: str, compute: Callable[[], Any]) -> Any:
-        """One derived content fact (``compute()`` yields it) — served
-        from the recorded answer when the quick signature hits,
-        computed and recorded on a miss.
+        """One derived content fact — served from the recorded answer
+        when the quick signature hits, computed and recorded on a miss.
 
         A recorded ``None`` is an answer like any other (a fact that
         could not be derived is a fact); only an absent name is a miss.
+
+        Parameters
+        ----------
+        path
+            The file whose fact is served or computed.
+        name
+            The fact's name in the file's recorded entry.
+        compute
+            Yields the fact when none is recorded.
         """
         key = self._store.signature(str(path))
         entry = self._store.data.get(key)
@@ -174,12 +191,19 @@ def active_cache(
     ``(active, own)`` — the cache to hash with, and the one it is the
     caller's to save (``save_if_dirty``) when done.
 
-    ``True`` is the root's own cache, loaded or created with the given
-    writability, and the caller's to save; a caller that must touch
-    nothing (a dry run) asks for ``writable=False``. ``False`` or ``None``
-    is no cache: every file is read, the force-full-check mode. A
-    :class:`SignatureCache` instance is used as given and is never the
-    caller's to save — its writability is its owner's ruling.
+    Parameters
+    ----------
+    root
+        The database root whose own cache is loaded or created.
+    cache
+        ``True`` is the root's own cache, loaded or created with the
+        given writability, and the caller's to save; ``False`` or ``None``
+        is no cache: every file is read, the force-full-check mode; a
+        :class:`SignatureCache` instance is used as given and is never
+        the caller's to save — its writability is its owner's ruling.
+    writable
+        Whether a cache created here may save; a caller that must touch
+        nothing (a dry run) asks for ``False``.
     """
     if cache is True:
         own = SignatureCache(root, writable=writable)

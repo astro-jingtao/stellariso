@@ -393,7 +393,19 @@ def merge_database(
     complete matching products part by part, everything already
     present stays. Conflicts and review cases are recorded, not
     resolved. Derived root artifacts are regenerated afterwards.
-    ``log=None`` turns the reporting off.
+
+    Parameters
+    ----------
+    source
+        The local database, or partial copy, whose products are imported.
+    target
+        The database the products land in; created when absent.
+    criteria
+        The selection of source products imported; every located product
+        when omitted.
+    log
+        Called with one line per report; ``None`` turns the reporting
+        off.
     """
     log = reporter(log)
     source = Path(source)
@@ -507,8 +519,23 @@ def _collect_export_entries(
     checksums: str,
     log: Callable[[str], None],
 ) -> tuple[list[dict], int, int]:
-    """Collect per-product file records for an export plan, hashing unrecorded
-    files with progress reporting when ``checksums == "all"``."""
+    """Collect per-product file records for an export plan.
+
+    Parameters
+    ----------
+    root
+        The database root the file paths are relative to.
+    report
+        The scan report the selected products are taken from.
+    criteria
+        The selection of products exported.
+    checksums
+        With ``"all"`` the files no MANIFEST records a sha for are hashed
+        too, with progress reporting; otherwise their sha256 stays
+        ``None``.
+    log
+        Called with one line per report.
+    """
     raw_products, unrecorded_count, unrecorded_bytes = _gather_export_files(
         root, report, criteria, checksums=checksums
     )
@@ -568,10 +595,26 @@ def export_database(
     carries it along). Every file of every selected product is listed —
     archives, computed tables, records, and extracted content alike:
     extraction is local materialization state and never a selection or
-    completeness condition. Shas come from the MANIFESTs as recorded;
-    ``checksums="all"`` hashes the unrecorded files too (the extracted
-    content), making the plan end-to-end verifiable at the cost of
-    reading every selected byte. ``log=None`` turns the reporting off.
+    completeness condition. Shas come from the MANIFESTs as recorded.
+
+    Parameters
+    ----------
+    database
+        The database exported.
+    criteria
+        The selection of products exported; every located product when
+        omitted.
+    name
+        The export's name — the directory under ``<db>/export/``, which
+        must not exist yet.
+    checksums
+        ``"recorded"`` (the default) takes the shas from the MANIFESTs;
+        ``"all"`` hashes the unrecorded files too (the extracted
+        content), making the plan end-to-end verifiable at the cost of
+        reading every selected byte.
+    log
+        Called with one line per report; ``None`` turns the reporting
+        off.
     """
     log = reporter(log)
     root = Path(database)
@@ -696,8 +739,17 @@ def verify_transfer(
 
     Files the plan carries a sha for are hashed; the rest (extracted
     content exported without ``checksums="all"``) are checked for
-    presence and size. Progress is reported via ``log``; ``log=None``
-    turns it off, the report carries every finding either way.
+    presence and size.
+
+    Parameters
+    ----------
+    database
+        The database the plan's files are checked in.
+    plan_path
+        The export plan (``transfer.json``) checked against.
+    log
+        Receives the progress reports; ``None`` turns the reporting off.
+        The report carries every finding either way.
     """
     log = reporter(log)
     root = Path(database)
@@ -752,7 +804,19 @@ def run_rsync(
     log: Callable[[str], None] | None = say,
 ) -> None:
     """Execute the rsync transport (the command above, run as-is).
-    ``log=None`` turns the reporting off, the progress rsync prints included."""
+
+    Parameters
+    ----------
+    database
+        The database root the export is sent from.
+    export_dir
+        The export plan's directory, holding ``files.rsync``.
+    destination
+        Where rsync sends the selection (any path rsync reaches).
+    log
+        Called with one line per report; ``None`` turns the reporting
+        off, the progress rsync prints included.
+    """
     if shutil.which("rsync") is None:
         raise FileNotFoundError(
             "rsync is not on PATH; on Windows provide it through WSL or "

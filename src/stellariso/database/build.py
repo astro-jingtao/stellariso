@@ -225,31 +225,49 @@ def build_database(
     design; the scan still measures the whole design, so the gap stays
     visible in the two-state report).
 
-    ``models`` limits the build to the given families (default: all).
-    ``dry_run=True`` reports the plan — missing parts of clean products
-    per family, with the manual-review list separate — and touches
-    nothing (its scan serves the signature cache's recorded answers but
-    never writes the cache file). ``session`` is used as given for every
-    family; otherwise each family's own default session applies (a
-    declared CA bundle is honored). Verification is never skippable:
-    every recorded sha256 is checked on every run, and every
-    content-based conformance check runs. ``cache`` controls only
-    whether the file-derived answers (hashes, content facts) are served
-    from the database's quick-signature cache instead of being re-derived
-    by a full read — ``True`` (the default) uses the root's
-    ``signature_cache.json`` (one ``stat`` per unchanged file;
-    :mod:`~stellariso.database.signature_cache` for the whole contract,
-    including the delete-to-re-verify rule), ``False`` bypasses it so
-    every check reads the file (the force-full-check mode), and an
-    explicit :class:`SignatureCache` instance is used as given. With
-    ``extract=False`` only the official archives are kept (the complete,
-    self-contained backup); ``Database.grid`` extracts a product on
-    first open, verifying the archive's sha256 first — the right mode
-    when the disk cannot hold the extracted form of every package at
-    once. The archive always stays alongside any extraction.
-    ``form_pause`` seconds are waited after every form submission (the
-    service is a small public host; the default keeps submissions
-    polite). ``log=None`` turns the reporting off.
+    Verification is never skippable: every recorded sha256 is checked on
+    every run, and every content-based conformance check runs; the cache
+    controls only whether the file-derived answers (hashes, content
+    facts) are served from the database's quick-signature cache instead
+    of being re-derived by a full read. The archive always stays
+    alongside any extraction.
+
+    Parameters
+    ----------
+    database
+        The database root; created when absent, except in a dry run.
+    models
+        The families the build is limited to; every registered family by
+        default.
+    session
+        The HTTP session used as given for every family; without one each
+        family's own default session applies (a declared CA bundle is
+        honored).
+    cache
+        ``True`` (the default) uses the root's ``signature_cache.json``
+        (one ``stat`` per unchanged file;
+        :mod:`~stellariso.database.signature_cache` for the whole
+        contract, including the delete-to-re-verify rule), ``False``
+        bypasses it so every check reads the file (the force-full-check
+        mode), and an explicit :class:`SignatureCache` instance is used
+        as given.
+    dry_run
+        Report the plan — missing parts of clean products per family,
+        with the manual-review list separate — and touch nothing (the
+        scan serves the signature cache's recorded answers but never
+        writes the cache file).
+    extract
+        Extract the package families' archives as their parts are fetched
+        (the default); with ``False`` only the official archives are kept
+        (the complete, self-contained backup), and ``Database.grid``
+        extracts a product on first open, verifying the archive's sha256
+        first — the right mode when the disk cannot hold the extracted
+        form of every package at once.
+    form_pause
+        Seconds waited after every form submission (the service is a
+        small public host; the default keeps submissions polite).
+    log
+        Called with one line per report; ``None`` turns the reporting off.
     """
     log = reporter(log)
     root = Path(database)

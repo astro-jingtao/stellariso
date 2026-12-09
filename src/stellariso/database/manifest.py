@@ -313,9 +313,17 @@ def upgrade_manifests(
 
     The losslessness of each rewrite is verified mechanically: the
     normalized view of the written form must equal the normalized view
-    of the original. ``dry_run=True`` computes and reports everything
-    but writes nothing. ``log=None`` turns the reporting off; the report
-    carries every refusal either way.
+    of the original.
+
+    Parameters
+    ----------
+    database
+        The database whose product manifests are rewritten.
+    dry_run
+        Compute and report everything but write nothing.
+    log
+        Called with one line per report; ``None`` turns the reporting
+        off. The report carries every refusal either way.
     """
     log = reporter(log)
     root = Path(database)

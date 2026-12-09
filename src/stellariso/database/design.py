@@ -233,10 +233,24 @@ class FamilyAdapter:
         """Judge one designed part of one on-disk product directory.
 
         Verification is unconditional: every recorded integrity quantity
-        is checked on every classification. ``cache`` (the database's
-        quick-signature cache) serves the file-derived answers — hashes,
-        content facts — without re-reading unchanged files; ``None``
-        computes everything directly (the force-full-check mode).
+        is checked on every classification.
+
+        Parameters
+        ----------
+        design
+            The product's design the judged part belongs to.
+        part
+            The designed part judged.
+        directory
+            The product's directory on disk.
+        manifest
+            The product's manifest, carrying the recorded integrity
+            quantities.
+        cache
+            The database's quick-signature cache, serving the
+            file-derived answers — hashes, content facts — without
+            re-reading unchanged files; ``None`` (the default) computes
+            everything directly (the force-full-check mode).
         """
         raise NotImplementedError
 
@@ -252,7 +266,26 @@ class FamilyAdapter:
     ) -> dict:
         """Acquire one part into its directory; return its parts entry
         (file / sha256 / size_bytes / retrieved_at / record / url).
-        ``log=None`` turns the reporting off."""
+
+        Parameters
+        ----------
+        design
+            The product's design the acquired part belongs to.
+        part
+            The designed part acquired.
+        directory
+            The product's directory, where the part's file lands.
+        session
+            The HTTP session used as given; without one the family makes
+            its own.
+        client
+            The family's reusable fetch handle (:meth:`fetch_client`) — a
+            form family's form client, made from ``session`` when not
+            given; unused by a package family.
+        log
+            Called with one line per report; ``None`` turns the reporting
+            off.
+        """
         raise NotImplementedError
 
     def default_session(self, database: Path) -> requests.Session | None:

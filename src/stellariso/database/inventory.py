@@ -110,7 +110,13 @@ def refresh_database(database: str | Path, *, log: Callable[[str], None] | None 
     directories — the receiving end of any transfer runs this once
     after the data lands. A database is openable without it (a partial
     copy is a legal database); this only refreshes the derived view.
-    ``log=None`` turns the reporting off.
+
+    Parameters
+    ----------
+    database
+        The database root whose derived artifacts are regenerated.
+    log
+        Called with one line per report; ``None`` turns the reporting off.
     """
     log = reporter(log)
 

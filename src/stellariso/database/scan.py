@@ -399,17 +399,28 @@ def scan_database(
 
     Every present part is fully classified: the recorded sha256 is
     verified, and every content-based conformance check runs — nothing
-    about the verification can be switched off. What ``cache`` controls
-    is only whether the file-derived answers (hashes, content facts)
-    are served from the database's quick-signature cache
+    about the verification can be switched off. The cache controls only
+    whether the file-derived answers (hashes, content facts) are served
+    from the database's quick-signature cache
     (:class:`~stellariso.database.signature_cache.SignatureCache`)
-    instead of being re-derived by a full read: ``True`` (the default)
-    loads-or-creates the writable cache at the root and saves it when
-    the scan taught it anything; ``False`` bypasses the cache entirely —
-    every check reads the file (the force-full-check mode); an explicit
-    :class:`SignatureCache` instance is used as given (``writable=False``
-    for scans that must write nothing). Progress is reported per family
-    via ``log``; ``log=None`` turns the reporting off.
+    instead of being re-derived by a full read.
+
+    Parameters
+    ----------
+    database
+        The database root scanned.
+    families
+        The families scanned; every registered family when omitted.
+    cache
+        ``True`` (the default) loads-or-creates the writable cache at
+        the root and saves it when the scan taught it anything; ``False``
+        bypasses the cache entirely — every check reads the file (the
+        force-full-check mode); an explicit :class:`SignatureCache`
+        instance is used as given (``writable=False`` for scans that must
+        write nothing).
+    log
+        Receives the progress reported for each family; ``None`` turns the
+        reporting off.
     """
     log = reporter(log)
     root = Path(database)

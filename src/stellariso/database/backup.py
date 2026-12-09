@@ -212,8 +212,15 @@ def _repository_reachable(destination: str, *, log: Callable[[str], None]) -> bo
 
 
 def remote_versions(destination: str, *, log: Callable[[str], None] | None = say) -> list[int]:
-    """Version numbers whose manifest the repository holds. ``log=None``
-    turns the reporting off."""
+    """Version numbers whose manifest the repository holds.
+
+    Parameters
+    ----------
+    destination
+        The backup repository (any path rsync reaches).
+    log
+        Called with one line per report; ``None`` turns the reporting off.
+    """
     dest = _destination(destination)
     log = reporter(log)
     if not _repository_reachable(dest, log=log):
@@ -252,7 +259,17 @@ def remote_manifests(
 ) -> dict[int, dict]:
     """The manifests of the given versions, fetched from the repository with
     one rsync (every manifest is small; one connection serves them all).
-    ``log=None`` turns the reporting off."""
+
+    Parameters
+    ----------
+    destination
+        The backup repository (any path rsync reaches).
+    versions
+        The version numbers whose manifests are fetched; none means an
+        empty result.
+    log
+        Called with one line per report; ``None`` turns the reporting off.
+    """
     if not versions:
         return {}
     log = reporter(log)
@@ -326,8 +343,18 @@ def _collect_targets(root: Path) -> tuple[list[tuple[Path, Path, int]], list[str
 def _scan(
     root: Path, *, cache: SignatureCache | None, log: Callable[[str], None]
 ) -> tuple[list[dict], list[str], int]:
-    """Every backed-up file with its sha256 — through ``cache`` when one
-    is given, by a full read otherwise; the skipped entries; bytes seen."""
+    """Every backed-up file with its sha256; the skipped entries; bytes seen.
+
+    Parameters
+    ----------
+    root
+        The database root walked.
+    cache
+        The quick-signature cache each file's sha256 is served through
+        when one is given; without one, every file is read.
+    log
+        Called with one line per report.
+    """
     targets, skipped = _collect_targets(root)
     total = sum(size for _, _, size in targets)
     how = "through the quick-signature cache" if cache is not None else "by reading every file"
@@ -375,23 +402,37 @@ def create_backup(
     cache: bool | SignatureCache = True,
     log: Callable[[str], None] | None = say,
 ) -> BackupVersion:
-    """Record one version: hash every file, write its manifest under
-    ``<db>/backup/versions/``, and (unless ``dry_run``) nothing else.
+    """Record one version: hash every file and write its manifest under
+    ``<db>/backup/versions/``; nothing is sent to any repository
+    (:func:`push_backup` does that).
 
     The hashing goes through the same entry every scan of the database
-    uses: ``cache=True`` (the default) serves each file's sha256 from the
-    database's quick-signature cache
-    (:mod:`stellariso.database.signature_cache`) — one ``stat`` for a file
-    unchanged since it was last hashed, a full read otherwise — and
-    records what it computes for the next scan. ``cache=False`` reads
-    every file. The manifest carries the digests and says nothing about
-    which of the two ways produced them. A dry run never writes the
-    cache file.
-
+    uses (:mod:`stellariso.database.signature_cache`). The manifest
+    carries the digests and says nothing about which way produced them.
     The version number is one past the newest manifest held locally and,
-    when ``destination`` is given, in the repository (checked for
-    reachability before anything is read). Nothing is sent here;
-    ``push_backup`` does that. ``log=None`` turns the reporting off.
+    when a repository is given, in the repository (checked for
+    reachability before anything is read).
+
+    Parameters
+    ----------
+    database
+        The database recorded.
+    destination
+        The backup repository (any path rsync reaches) consulted for the
+        version number; without one, only the manifests kept locally
+        count.
+    dry_run
+        Compute everything and write nothing — no manifest, and not the
+        cache file.
+    cache
+        ``True`` (the default) serves each file's sha256 from the
+        database's quick-signature cache — one ``stat`` for a file
+        unchanged since it was last hashed, a full read otherwise — and
+        records what it computes for the next scan; ``False`` reads every
+        file; a :class:`~stellariso.database.signature_cache.SignatureCache`
+        instance is used as given.
+    log
+        Called with one line per report; ``None`` turns the reporting off.
     """
     log = reporter(log)
     root = Path(database)
@@ -668,13 +709,32 @@ def _object_rsync(
     checksum: bool = False,
     size_of: dict[str, int] | None = None,
 ) -> list[str]:
-    """The object rsync: a real push (progress shown) or a dry run whose
-    itemized output names every object missing or of a different size —
-    or, with ``checksum``, of different content (rsync then compares
-    whole-file checksums, which reads every object on both sides).
+    """The object rsync: a real push (progress shown), or a dry run whose
+    itemized output names every object missing or of a different size.
 
     The itemized lines are the receiver's: ``<f...`` when the repository
-    is a remote destination, ``>f...`` when it is a local directory."""
+    is a remote destination, ``>f...`` when it is a local directory.
+
+    Parameters
+    ----------
+    staging
+        The directory holding ``objects/``, the staged objects to send.
+    destination
+        The backup repository (any path rsync reaches).
+    dry_run
+        Name the objects the repository lacks or holds at another size,
+        and send nothing.
+    log
+        Called with one line per report.
+    checksum
+        Compare whole-file checksums instead of sizes — rsync then reads
+        every object on both sides — so that an object of different
+        content is named too.
+    size_of
+        The objects' known sizes keyed by sha256; with a dry run, the
+        rsync's output is then streamed with progress reporting instead
+        of captured.
+    """
     itemize = "-ii" if (dry_run and checksum and size_of is not None) else "-i"
     command = [
         _rsync(),
@@ -771,8 +831,22 @@ def push_backup(
     sent again; one of a different size is re-sent (a truncated object is
     repaired, since an object's name is its content's hash). A version
     number the repository already holds with another manifest — another
-    database's — is refused rather than overwritten. ``log=None`` turns the
-    reporting off, the progress rsync prints for the send included.
+    database's — is refused rather than overwritten.
+
+    Parameters
+    ----------
+    database
+        The database that keeps the version's manifest under
+        ``backup/versions/`` and holds the files the objects are staged
+        from.
+    destination
+        The backup repository (any path rsync reaches).
+    version
+        The version whose objects are sent; the newest one kept locally
+        when omitted.
+    log
+        Called with one line per report; ``None`` turns the reporting
+        off, the progress rsync prints for the send included.
     """
     log = reporter(log)
     root = Path(database)
@@ -925,18 +999,32 @@ def verify_backup(
     the version's manifest.
 
     By default every object must be present at the right size (a dry run
-    of the object rsync; a restore is what checks content). With
-    ``checksum`` the dry run compares whole-file checksums instead — it
-    reads every object of the version on both sides — and an object the
-    repository holds with other bytes than the recorded sha256 is
-    reported under ``checksum_mismatches``. The staged objects are links
-    to the database's files as they are now, so an object whose local
-    file was rewritten since the version was recorded can be judged
-    against nothing: by its size when the rewrite changed the size (both
-    modes), by its content when it did not (``checksum`` only). It is
-    reported under ``changed_locally`` and fails the verification without
-    being charged to the repository. ``log=None`` turns the reporting off;
-    the report carries every finding either way.
+    of the object rsync; a restore is what checks content). The staged
+    objects are links to the database's files as they are now, so an
+    object whose local file was rewritten since the version was recorded
+    can be judged against nothing: by its size when the rewrite changed
+    the size (both modes), by its content when it did not (``checksum``
+    only). It is reported under ``changed_locally`` and fails the
+    verification without being charged to the repository.
+
+    Parameters
+    ----------
+    database
+        The database that keeps the version's manifest under
+        ``backup/versions/`` and holds the files the objects are staged
+        from.
+    destination
+        The backup repository (any path rsync reaches).
+    version
+        The version checked; the newest one kept locally when omitted.
+    checksum
+        Compare whole-file checksums instead of sizes: the dry run reads
+        every object of the version on both sides, and an object the
+        repository holds with other bytes than the recorded sha256 is
+        reported under ``checksum_mismatches``.
+    log
+        Called with one line per report; ``None`` turns the reporting
+        off. The report carries every finding either way.
     """
     log = reporter(log)
     root = Path(database)
@@ -1032,8 +1120,8 @@ def restore_backup(
     The manifest is fetched, the objects it references are pulled with
     ``--files-from``, every object is hashed against its name, and only
     then are files put in place — moved out of the pull cache beside the
-    tree (one copy of the bytes), or copied when ``keep_cache`` keeps the
-    cache (then under ``<target>/.restore-cache``) for a later restore.
+    tree (one copy of the bytes), or copied when the cache is kept (then
+    under ``<target>/.restore-cache``) for a later restore.
     Everything comes from the repository — the manifest included — so
     nothing of the database is needed: after the loss of the whole
     database any version it pushed still restores this way. The tree is
@@ -1042,15 +1130,32 @@ def restore_backup(
     keeps the version's manifest under ``<target>/backup/versions/``,
     so the restored database is that version for the tools (``verify``
     checks it against the repository, a later ``create`` counts its
-    changes against it). The target must be empty or absent.
+    changes against it).
 
     Progress is logged: the pull runs with rsync's own ``--progress``; each
     phase — the pull, the verification, the placement — logs a line when
     it starts and one when it ends, with the seconds it took; and the two
     loops log every 30 seconds how many objects or files are done. A
     restore of tens of gigabytes runs for minutes and must show that it
-    is moving. ``log=None`` turns all of it off, the progress rsync prints
-    for the pull included.
+    is moving.
+
+    Parameters
+    ----------
+    destination
+        The backup repository (any path rsync reaches).
+    target
+        The directory the version's tree is rebuilt in; it must be empty
+        or absent, and appears complete or not at all.
+    version
+        The version restored; the newest one the repository holds when
+        omitted.
+    keep_cache
+        Keep the pull cache under ``<target>/.restore-cache`` for a later
+        restore; by default each object is moved into place by its last
+        use and the cache is removed.
+    log
+        Called with one line per report; ``None`` turns all of the
+        reporting off, the progress rsync prints for the pull included.
     """
     log = reporter(log)
     dest = _destination(destination)
@@ -1213,8 +1318,19 @@ def list_backups(
     *,
     log: Callable[[str], None] | None = say,
 ) -> str:
-    """A human listing of the versions kept locally and in the repository
-    (``log=None`` turns the reporting off)."""
+    """A human listing of the versions kept locally and in the repository.
+
+    Parameters
+    ----------
+    database
+        The database whose kept versions are listed; without one, only
+        the repository is listed.
+    destination
+        The backup repository (any path rsync reaches) whose versions
+        are listed; without one, only the local versions are.
+    log
+        Called with one line per report; ``None`` turns the reporting off.
+    """
     log = reporter(log)
     lines = []
     if database is not None:
