@@ -100,6 +100,29 @@ def _object_count(repo: Path) -> int:
     return len([p for p in (Path(repo) / "objects").rglob("*") if p.is_file()])
 
 
+#: what the stand-in rsync of a failing run prints on stderr
+_DISK_FULL = "rsync: recv_generator: mkdir versions failed: No space left on device (28)"
+
+
+def _failing_rsync(tmp_path: Path, monkeypatch, reason: str, *, when: str = "") -> None:
+    """Put a stand-in ``rsync`` first on PATH that fails with ``reason`` on
+    stderr and exit status 23 — for every call, or only for a call whose
+    arguments hold ``when``; every other call goes to the real rsync."""
+    real = shutil.which("rsync")
+    standin = tmp_path / "bin"
+    standin.mkdir()
+    if when:
+        body = (
+            f'for arg in "$@"; do case "$arg" in *{when}) echo "{reason}" >&2; exit 23 ;; esac; done\n'
+            f'exec "{real}" "$@"\n'
+        )
+    else:
+        body = f'echo "{reason}" >&2\nexit 23\n'
+    (standin / "rsync").write_text(f"#!/bin/sh\n{body}", encoding="utf-8")
+    (standin / "rsync").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{standin}{os.pathsep}{os.environ['PATH']}")
+
+
 def _restored(target: Path) -> dict[str, str]:
     """The data files of a restored tree — the version manifest it keeps
     under `backup/` is tool state, like the one a recording writes."""
@@ -546,6 +569,13 @@ class TestPushAndVerify:
         monkeypatch.setattr("stellariso.database.backup.subprocess.run", run)
         with pytest.raises(RuntimeError, match="exit 255"):
             remote_versions(repository, log=lambda *_: None)
+
+    def test_a_failed_rsync_names_its_reason(self, repository, tmp_path, monkeypatch):
+        _failing_rsync(tmp_path, monkeypatch, _DISK_FULL)
+        with pytest.raises(RuntimeError, match="No space left on device") as caught:
+            remote_manifests(repository, [1], log=None)
+        assert str(caught.value) == f"rsync failed (23): {_DISK_FULL}"
+        assert isinstance(caught.value.__cause__, subprocess.CalledProcessError)
 
     def test_push_never_rewrites_another_databases_manifest(self, database, repository, tmp_path):
         create_backup(database, destination=repository, log=lambda *_: None)
@@ -996,6 +1026,18 @@ class TestTool:
         assert "restored version 1" in out
         assert main(["list", str(database), "--destination", repository]) == 0
         assert "1 version(s)" in capsys.readouterr().out
+
+    def test_the_cli_reports_the_reason_a_failing_rsync_gave(
+        self, database, repository, tmp_path, capsys, monkeypatch
+    ):
+        # the manifest sync is a push's last rsync: the objects are already
+        # in the repository when it fails
+        _failing_rsync(tmp_path, monkeypatch, _DISK_FULL, when="manifests.txt")
+        create_backup(database, log=None)
+        assert main(["push", str(database), "--destination", repository]) == 2
+        assert capsys.readouterr().err == f"error: rsync failed (23): {_DISK_FULL}\n"
+        assert _object_count(repository) == 5
+        assert remote_versions(repository, log=None) == []
 
     def test_the_log_keeps_its_place_beside_rsyncs_output_in_a_redirect(
         self, database, repository, tmp_path, monkeypatch

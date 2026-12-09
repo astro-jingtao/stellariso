@@ -116,7 +116,10 @@ def _rsync() -> str:
 
 def _run(command: list[str], *, log: Callable[[str], None]) -> subprocess.CompletedProcess:
     log(" ".join(command))
-    return subprocess.run(command, check=True, capture_output=True, text=True)
+    try:
+        return subprocess.run(command, check=True, capture_output=True, text=True)
+    except subprocess.CalledProcessError as exc:
+        raise RuntimeError(f"rsync failed ({exc.returncode}): {exc.stderr.strip()}") from exc
 
 
 def _destination(destination: str) -> str:

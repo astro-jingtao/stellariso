@@ -197,6 +197,7 @@ def main(argv: list[str] | None = None) -> int:
         FileExistsError,
         FileNotFoundError,
         DataIntegrityError,
+        RuntimeError,
     ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

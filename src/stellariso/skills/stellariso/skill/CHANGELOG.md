@@ -7,6 +7,9 @@ Notable changes, newest first. Format: skill-forge `templates/changelog.md`.
 ### Changed
 - `db_status.py --stdout` writes the scan's progress to `stderr` in every case, on a terminal too, as command-line tools report their progress where stdout carries data; stdout carries the markdown report alone.
 
+### Fixed
+- `db_backup.py` reports the reason a failing rsync printed. The manifest sync of a push and the manifest fetch of a restore showed only `rsync exited with status N` (their output was captured and dropped), and every other rsync failure ended in a traceback; each now prints `error: rsync failed (N): <rsync's message>` and exits with status 2.
+
 ## 2026-12-09
 
 ### Changed
