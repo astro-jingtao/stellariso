@@ -492,10 +492,11 @@ class TestScanProgress:
         )
         assert capsys.readouterr().out == ""
 
-    def test_cli_stdout_keeps_a_redirected_stdout_markdown_alone(self, db, capsys, monkeypatch):
-        """``--stdout > status.md``, or into a pipe: stdout carries the
-        markdown alone and the scan's progress goes to stderr."""
-        monkeypatch.setattr(sys, "stdout", _StdoutAs(sys.stdout, tty=False))
+    @pytest.mark.parametrize("tty", [True, False])
+    def test_cli_stdout_routes_scan_progress_to_stderr(self, db, capsys, monkeypatch, tty):
+        """``--stdout``: stdout carries the markdown alone and the scan's
+        progress goes to stderr, whether stdout is a terminal or not."""
+        monkeypatch.setattr(sys, "stdout", _StdoutAs(sys.stdout, tty=tty))
         cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
         _write_product(db, WEB.key, cell.label, _expected(cell))
         assert status_main([str(db), "--families", "parsec", "--no-cache", "--stdout"]) == 0
@@ -504,28 +505,13 @@ class TestScanProgress:
         assert captured.out.endswith("\n")
         assert "scanning parsec:" not in captured.out
         assert "scanning parsec:" in captured.err
+        assert "scanned parsec: 1 product(s) in " in captured.err
 
-    def test_cli_stdout_shares_a_terminal_with_the_progress(self, db, capsys, monkeypatch):
-        """``--stdout`` on a terminal: the progress precedes the report on
-        stdout and nothing goes to stderr."""
-        monkeypatch.setattr(sys, "stdout", _StdoutAs(sys.stdout, tty=True))
-        cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
-        _write_product(db, WEB.key, cell.label, _expected(cell))
-        assert status_main([str(db), "--families", "parsec", "--no-cache", "--stdout"]) == 0
-        captured = capsys.readouterr()
-        assert captured.err == ""
-        head, separator, report_text = captured.out.partition("# stellariso database status\n")
-        assert separator  # the report follows the progress on the same stream
-        assert "Database: `" in report_text
-        assert "incomplete (log ok; linear missing)" in report_text
-        head_lines = head.splitlines()
-        assert head_lines[0].startswith("scanning parsec:")
-        assert head_lines[-1].startswith("scanned parsec: 1 product(s) in ")
-
-    def test_cli_without_stdout_logs_the_progress_on_stdout(self, db, capsys, monkeypatch):
+    @pytest.mark.parametrize("tty", [True, False])
+    def test_cli_without_stdout_logs_the_progress_on_stdout(self, db, capsys, monkeypatch, tty):
         """Writing the files (the default): the progress and the digest
         share stdout, a terminal or not."""
-        monkeypatch.setattr(sys, "stdout", _StdoutAs(sys.stdout, tty=False))
+        monkeypatch.setattr(sys, "stdout", _StdoutAs(sys.stdout, tty=tty))
         cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
         _write_product(db, WEB.key, cell.label, _expected(cell))
         assert status_main([str(db), "--families", "parsec", "--no-cache"]) == 0

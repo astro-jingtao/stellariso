@@ -2,6 +2,11 @@
 
 Notable changes, newest first. Format: skill-forge `templates/changelog.md`.
 
+## 2026-12-10
+
+### Changed
+- `db_status.py --stdout` writes the scan's progress to `stderr` in every case, on a terminal too, as command-line tools report their progress where stdout carries data; stdout carries the markdown report alone.
+
 ## 2026-12-09
 
 ### Changed
