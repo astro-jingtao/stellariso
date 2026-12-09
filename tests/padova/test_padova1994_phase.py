@@ -91,6 +91,63 @@ def solar():
     return stellariso.open_grid(DATA / "p1994" / "table5", model="padova/1994")
 
 
+@pytest.fixture(scope="module")
+def table1():
+    """The lowest-metallicity table (Z = 0.0004, Y = 0.23) of the 1994 fixture."""
+    return stellariso.open_grid(DATA / "p1994" / "table1", model="padova/1994")
+
+
+def _eheb_points() -> dict:
+    """(overshoot, Z, log age) -> the EHeb point's (log L, log Teff).
+
+    isochsum.dat is fixed-width: the stage label at bytes 85-89, log L
+    at 39-44 and log Teff at 45-50 of its row (the ReadMe's byte
+    description). The anchor is the isochrone row nearest in these two
+    printed quantities — not the row of the printed Mini, which has
+    four decimals where the mass grid has more.
+    """
+    out = {}
+    for line in (DATA / "p2000" / "isochsum.dat").read_text().splitlines():
+        if line[85:89].strip() != "EHeb":
+            continue
+        key = (int(line[0]), float(line[2:9]), float(line[20:25]))
+        out[key] = (float(line[39:44]), float(line[45:50]))
+    return out
+
+
+@pytest.fixture(scope="module")
+def calibrated() -> dict:
+    """Per fully anchored fixture isochrone: onset - EHeb row, AGB volume-proxy error."""
+    anchors = parse_padova2000_summary(DATA / "p2000" / "isochsum.dat")
+    points = _eheb_points()
+    grid = stellariso.open_grid(DATA / "p2000", model="padova/2000")
+    out = {}
+    for iso in grid:
+        key = (
+            int(iso.selection["overshoot"]),
+            iso.selection["initial_z"],
+            iso.selection["log_age"],
+        )
+        anchor = anchors.get(key, {})
+        if not {"TO", "BHeb", "EHeb", "1TP"} <= set(anchor):
+            continue
+        u = iso.unified
+        log_l = np.asarray(u["log_luminosity"], dtype=float)
+        log_teff = np.asarray(u["log_effective_temperature"], dtype=float)
+        rows = np.flatnonzero(np.asarray(u["phase"]) != "main_sequence")
+        tip, trough = _p94_rgb_tip_and_trough(log_l, log_teff, rows)
+        assert tip is not None
+        rise = _agb_onset_rise(key[1], key[2])
+        onset = _p94_cheb_end(log_l, rows, tip, trough, rise)
+        l0, t0 = points[key]
+        eheb = int(np.argmin((log_l - l0) ** 2 + (log_teff - t0) ** 2))
+        # Salpeter numbers per row from the source's own FLUM integral
+        weight = np.gradient(-np.asarray(iso.native["FLUM"], dtype=float))
+        volume = weight * 10 ** (0.75 * log_l)
+        out[key] = (onset - eheb, volume[onset:].sum() / volume[eheb:].sum() - 1.0)
+    return out
+
+
 class TestGiantBranchLocators:
     """The two locators on synthetic sequences."""
 
@@ -431,10 +488,6 @@ class TestSolarTableRegimes:
 class TestLowMetallicityBlocks:
     """The lowest-metallicity fixture blocks: the no-drop regime and the oldest block."""
 
-    @pytest.fixture(scope="module")
-    def table1(self):
-        return stellariso.open_grid(DATA / "p1994" / "table1", model="padova/1994")
-
     def test_tip_without_a_luminosity_signature(self, table1):
         # Z = 0.0004, log age 8.2 (tip star 3.8 Msun): rows 66-69 rise to
         # the reddest and brightest point of the first ascent (row 69, log
@@ -514,56 +567,6 @@ class TestOnsetCalibratedOnPadova2000:
     the overshoot=1 grid, the fifth anchored block being the release's
     Schwarzschild-criterion comparison set.
     """
-
-    @staticmethod
-    def _eheb_points() -> dict:
-        """(overshoot, Z, log age) -> the EHeb point's (log L, log Teff).
-
-        isochsum.dat is fixed-width: the stage label at bytes 85-89, log L
-        at 39-44 and log Teff at 45-50 of its row (the ReadMe's byte
-        description). The anchor is the isochrone row nearest in these two
-        printed quantities — not the row of the printed Mini, which has
-        four decimals where the mass grid has more.
-        """
-        out = {}
-        for line in (DATA / "p2000" / "isochsum.dat").read_text().splitlines():
-            if line[85:89].strip() != "EHeb":
-                continue
-            key = (int(line[0]), float(line[2:9]), float(line[20:25]))
-            out[key] = (float(line[39:44]), float(line[45:50]))
-        return out
-
-    @pytest.fixture(scope="module")
-    def calibrated(self) -> dict:
-        """Per fully anchored fixture isochrone: onset - EHeb row, AGB volume-proxy error."""
-        anchors = parse_padova2000_summary(DATA / "p2000" / "isochsum.dat")
-        points = self._eheb_points()
-        grid = stellariso.open_grid(DATA / "p2000", model="padova/2000")
-        out = {}
-        for iso in grid:
-            key = (
-                int(iso.selection["overshoot"]),
-                iso.selection["initial_z"],
-                iso.selection["log_age"],
-            )
-            anchor = anchors.get(key, {})
-            if not {"TO", "BHeb", "EHeb", "1TP"} <= set(anchor):
-                continue
-            u = iso.unified
-            log_l = np.asarray(u["log_luminosity"], dtype=float)
-            log_teff = np.asarray(u["log_effective_temperature"], dtype=float)
-            rows = np.flatnonzero(np.asarray(u["phase"]) != "main_sequence")
-            tip, trough = _p94_rgb_tip_and_trough(log_l, log_teff, rows)
-            assert tip is not None
-            rise = _agb_onset_rise(key[1], key[2])
-            onset = _p94_cheb_end(log_l, rows, tip, trough, rise)
-            l0, t0 = points[key]
-            eheb = int(np.argmin((log_l - l0) ** 2 + (log_teff - t0) ** 2))
-            # Salpeter numbers per row from the source's own FLUM integral
-            weight = np.gradient(-np.asarray(iso.native["FLUM"], dtype=float))
-            volume = weight * 10 ** (0.75 * log_l)
-            out[key] = (onset - eheb, volume[onset:].sum() / volume[eheb:].sum() - 1.0)
-        return out
 
     def test_every_fully_anchored_fixture_isochrone_is_checked(self, calibrated):
         assert len(calibrated) == 4
