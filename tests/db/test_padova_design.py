@@ -359,7 +359,7 @@ class TestSourceFallback:
         directory = self._directory(tmp_path, design)
         with pytest.raises(SourceUnavailableError, match="any source") as record:
             adapter.fetch_part(
-                design, _part(design, "table2"), directory, session=session, log=lambda _: None
+                design, _part(design, "table2"), directory, session=session, log=None
             )
         assert all(base in str(record.value) for base in _BASES)
         assert not list(directory.iterdir())

@@ -98,7 +98,7 @@ def _build(db: Path, cell: bp.Cell, monkeypatch, client: StubClient | None = Non
         lambda self: iter([adapter._design_of_cell(cell)]),
     )
     monkeypatch.setattr(ParsecAdapter, "fetch_client", lambda self, session=None: client)
-    build_database(db, models=["parsec"], form_pause=0.0, log=lambda *_: None)
+    build_database(db, models=["parsec"], form_pause=0.0, log=None)
     return client
 
 

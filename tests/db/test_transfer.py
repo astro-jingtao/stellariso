@@ -108,7 +108,7 @@ class TestMerge:
         source, target = tmp_path / "src", tmp_path / "dst"
         cell = _cell(0.0)
         directory = _product(source, cell)
-        report = merge_database(source, target, log=lambda *_: None)
+        report = merge_database(source, target, log=None)
         assert report.merged_products == [f"{WEB.key}/{cell.label}"]
         merged = target / "parsec" / WEB.key / cell.label
         assert (merged / "output.dat").read_bytes() == (directory / "output.dat").read_bytes()
@@ -129,7 +129,7 @@ class TestMerge:
         _product(source, cell)
         target_log = _product(target, cell, parts=("log",))
         log_before = (target_log / "output.dat").read_bytes()
-        report = merge_database(source, target, log=lambda *_: None)
+        report = merge_database(source, target, log=None)
         assert report.completed_parts == [(f"{WEB.key}/{cell.label}", "linear")]
         assert (target_log / "output_linear.dat").exists()
         assert (target_log / "output_linear.dat.record.json").exists()
@@ -142,7 +142,7 @@ class TestMerge:
         cell = _cell(-2.0)
         _product(source, cell)
         _product(target, cell)
-        report = merge_database(source, target, log=lambda *_: None)
+        report = merge_database(source, target, log=None)
         assert report.kept_products == [f"{WEB.key}/{cell.label}"]
         assert not report.changed
 
@@ -154,7 +154,7 @@ class TestMerge:
         # count, conforming record, different bytes
         target_dir = _product(target, cell, parts=("log",), log_suffix=b"9.9 9.9 9.9 9.9 9.9\n")
         before = sorted((p.name, p.read_bytes()) for p in target_dir.iterdir() if p.is_file())
-        report = merge_database(source, target, log=lambda *_: None)
+        report = merge_database(source, target, log=None)
         assert len(report.conflicts) == 1
         conflict = report.conflicts[0]
         assert conflict.part == "log"
@@ -170,7 +170,7 @@ class TestMerge:
         _product(source, cell, parts=("log",), log_blocks=71)
         # record carries the designed payload, so the block count is what
         # makes it nonconforming
-        report = merge_database(source, target, log=lambda *_: None)
+        report = merge_database(source, target, log=None)
         assert report.source_needs_review == [f"{WEB.key}/{cell.label}"]
         assert not (target / "parsec" / WEB.key / cell.label).exists()
 
@@ -179,7 +179,7 @@ class TestMerge:
         cell = _cell(0.2)
         # log ok, linear off-design (wrong block count)
         _product(source, cell, linear_blocks=10)
-        report = merge_database(source, target, log=lambda *_: None)
+        report = merge_database(source, target, log=None)
         assert report.built_products == [f"{WEB.key}/{cell.label}"]
         merged = target / "parsec" / WEB.key / cell.label
         assert (merged / "output.dat").exists()
@@ -193,7 +193,7 @@ class TestMerge:
         _product(source, cell)
         target_dir = _product(target, cell, parts=("log",), log_blocks=71)
         before = sorted((p.name, p.read_bytes()) for p in target_dir.iterdir() if p.is_file())
-        report = merge_database(source, target, log=lambda *_: None)
+        report = merge_database(source, target, log=None)
         assert report.target_needs_review == [f"{WEB.key}/{cell.label}"]
         after = sorted((p.name, p.read_bytes()) for p in target_dir.iterdir() if p.is_file())
         assert after == before
@@ -205,7 +205,7 @@ class TestMerge:
         aux = source / "parsec" / WEB.key / "aux_imf_salpeter"
         aux.mkdir(parents=True)
         (aux / "output.dat").write_bytes(_table(36))
-        report = merge_database(source, target, log=lambda *_: None)
+        report = merge_database(source, target, log=None)
         assert report.merged_products == [f"{WEB.key}/{cell.label}"]
         assert not (target / "parsec" / WEB.key / "aux_imf_salpeter").exists()
         assert any(e["directory"].endswith("aux_imf_salpeter") for e in report.source_superseded)
@@ -216,7 +216,7 @@ class TestMerge:
         _product(source, kept)
         _product(source, skipped)
         criteria = SelectionCriteria(labels=(kept.label,))
-        report = merge_database(source, target, criteria, log=lambda *_: None)
+        report = merge_database(source, target, criteria, log=None)
         assert report.merged_products == [f"{WEB.key}/{kept.label}"]
         assert not (target / "parsec" / WEB.key / skipped.label).exists()
 
@@ -261,7 +261,7 @@ class TestExport:
         db = tmp_path / "db"
         _product(db, _cell(0.0))
         _mist_product(db)
-        result = export_database(db, name="all", log=lambda *_: None)
+        result = export_database(db, name="all", log=None)
         plan = result.plan
         assert plan["totals"]["products"] == 2
         paths = {f["path"] for entry in plan["products"] for f in entry["files"]}
@@ -287,7 +287,7 @@ class TestExport:
     def test_export_checksums_all_hashes_every_file(self, tmp_path: Path):
         db = tmp_path / "db"
         _mist_product(db)
-        result = export_database(db, name="hashed", checksums="all", log=lambda *_: None)
+        result = export_database(db, name="hashed", checksums="all", log=None)
         by_path = {f["path"]: f for e in result.plan["products"] for f in e["files"]}
         extracted = by_path["mist/1.2/vvcrit0.4_full_isos/MIST_v1.2_feh_m1.00.iso"]
         assert extracted["sha256"] == _sha(b"# an extracted data file\n")
@@ -296,29 +296,29 @@ class TestExport:
         db = tmp_path / "db"
         _product(db, _cell(0.0))  # complete
         _product(db, _cell(0.1), parts=("log",))  # incomplete (log only)
-        strict = export_database(db, name="strict", log=lambda *_: None)
+        strict = export_database(db, name="strict", log=None)
         assert strict.plan["totals"]["products"] == 1
         seeding = export_database(
             db,
             SelectionCriteria(states=("complete", "incomplete")),
             name="seed",
-            log=lambda *_: None,
+            log=None,
         )
         assert seeding.plan["totals"]["products"] == 2
 
     def test_export_refuses_to_overwrite(self, tmp_path: Path):
         db = tmp_path / "db"
         _product(db, _cell(0.0))
-        export_database(db, name="one", log=lambda *_: None)
+        export_database(db, name="one", log=None)
         with pytest.raises(FileExistsError, match="one"):
-            export_database(db, name="one", log=lambda *_: None)
+            export_database(db, name="one", log=None)
 
     def test_round_trip_and_verify_catches_corruption(self, tmp_path: Path):
         db = tmp_path / "db"
         cell = _cell(-1.5)
         _product(db, cell)
         _mist_product(db)
-        result = export_database(db, name="rt", checksums="all", log=lambda *_: None)
+        result = export_database(db, name="rt", checksums="all", log=None)
 
         receiver = tmp_path / "receiver"
         for line in (result.outdir / "files.txt").read_text(encoding="utf-8").splitlines():
@@ -348,16 +348,14 @@ class TestExport:
         _product(db, cell)
         _product(db, _cell(-2.0))
         subset = tmp_path / "subset"
-        result = export_database(
-            db, SelectionCriteria(labels=(cell.label,)), name="pick", log=lambda *_: None
-        )
+        result = export_database(db, SelectionCriteria(labels=(cell.label,)), name="pick", log=None)
         for line in (result.outdir / "files.txt").read_text(encoding="utf-8").splitlines():
             src = db / line
             dst = subset / line
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.write_bytes(src.read_bytes())
         target = tmp_path / "grown"
-        report = merge_database(subset, target, log=lambda *_: None)
+        report = merge_database(subset, target, log=None)
         assert report.merged_products == [f"{WEB.key}/{cell.label}"]
         # the plan file itself stays with the subset (it is data-side
         # metadata); verification of the target runs against it
@@ -378,10 +376,10 @@ class TestRsync:
         db = tmp_path / "db"
         _product(db, _cell(0.0))
         _mist_product(db)
-        result = export_database(db, name="send", checksums="all", log=lambda *_: None)
+        result = export_database(db, name="send", checksums="all", log=None)
         receiver = tmp_path / "receiver"
         receiver.mkdir()
-        run_rsync(db, result.outdir, f"{receiver}/", log=lambda *_: None)
+        run_rsync(db, result.outdir, f"{receiver}/", log=None)
         report = verify_transfer(receiver, receiver / "export" / "send" / "transfer.json")
         assert report.ok, report.summary()
         readme = (result.outdir / "README.md").read_text(encoding="utf-8")
@@ -404,14 +402,14 @@ class TestRsync:
 
         monkeypatch.setattr("shutil.which", lambda name: None, raising=True)
         with pytest.raises(FileNotFoundError, match="rsync is not on PATH"):
-            run_rsync(tmp_path / "db", tmp_path / "e", "host:/db", log=lambda *_: None)
+            run_rsync(tmp_path / "db", tmp_path / "e", "host:/db", log=None)
 
 
 class TestRefresh:
     def test_refresh_regenerates_derived_artifacts(self, tmp_path: Path):
         db = tmp_path / "db"
         _product(db, _cell(0.0))
-        refresh_database(db, log=lambda *_: None)
+        refresh_database(db, log=None)
         for artifact in (
             "database.json",
             "README.md",
@@ -440,7 +438,7 @@ class TestTransferProgress:
     def test_verify_transfer_reports_start_beats_and_end(self, tmp_path: Path, monkeypatch):
         db = tmp_path / "db"
         _mist_product(db)
-        result = export_database(db, name="v", checksums="all", log=lambda *_: None)
+        result = export_database(db, name="v", checksums="all", log=None)
         monkeypatch.setattr("stellariso.progress.PROGRESS_EVERY", 0.0)
         lines: list[str] = []
         report = verify_transfer(db, result.outdir / "transfer.json", log=lines.append)
