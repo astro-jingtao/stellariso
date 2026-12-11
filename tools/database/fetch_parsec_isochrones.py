@@ -36,6 +36,9 @@ from stellariso.progress import say
 #: optional gzip checkbox)
 _FLAGGED = (*DEFAULT_FIELDS, "output_gzip")
 
+#: what ``--help`` says for each flag: the baseline value it falls back to
+_FLAG_HELP = {**DEFAULT_FIELDS, "output_gzip": "absent (pass 1 to gzip the output table)"}
+
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point: submit the requested isochrone job and save its table."""
@@ -43,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     for name in _FLAGGED:
-        parser.add_argument(f"--{name}", default=None, help=DEFAULT_FIELDS[name])
+        parser.add_argument(f"--{name}", default=None, help=_FLAG_HELP[name])
     parser.add_argument(
         "--out",
         type=Path,

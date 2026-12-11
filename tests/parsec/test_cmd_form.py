@@ -12,6 +12,7 @@ from pathlib import Path
 import warnings as _w
 
 import pytest
+from tools.database.fetch_parsec_isochrones import main as fetch_main
 
 from stellariso.exceptions import CmdFormError
 from stellariso.models.parsec.cmd_form import (
@@ -354,3 +355,15 @@ class TestFetchOutput:
         job = client.submit(CmdFieldSet.from_overrides())
         with pytest.raises(CmdFormError, match="0 data rows"):
             client.fetch_output(job)
+
+
+class TestFetchTool:
+    """The command-line form of one submission."""
+
+    def test_the_tool_starts_and_its_help_names_every_flag(self, capsys):
+        with pytest.raises(SystemExit) as exc:
+            fetch_main(["--help"])
+        assert exc.value.code == 0
+        shown = capsys.readouterr().out
+        for name in (*DEFAULT_FIELDS, "output_gzip"):
+            assert f"--{name} " in shown
