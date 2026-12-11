@@ -26,12 +26,15 @@ Every subcommand reports its progress and narration on stderr, the
 progress of an rsync it runs included; stdout carries what it states as
 its result: the assembled command, a summary, the findings, the path of
 what it wrote — each line written out at once, so the two streams keep
-their order when they are redirected into one.
+their order when they are redirected into one. Every subcommand takes
+``--quiet``: the reporting is off, stderr carries errors alone, and the
+subcommand still states its result on stdout.
 """
 
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 from pathlib import Path
 import sys
 
@@ -46,6 +49,11 @@ from stellariso.database.transfer import (
     verify_transfer,
 )
 from stellariso.progress import say, say_err
+
+
+def _log(args: argparse.Namespace) -> Callable[[str], None] | None:
+    """The log a subcommand reports through: off under ``--quiet``."""
+    return None if args.quiet else say_err
 
 
 def _parse_axis_values(text: str) -> str | tuple[str, ...]:
@@ -120,7 +128,7 @@ def _cmd_export(args: argparse.Namespace) -> int:
     criteria = _parse_criteria(args, default_states=("complete",))
     try:
         result = export_database(
-            args.database, criteria, name=args.name, checksums=args.checksums, log=say_err
+            args.database, criteria, name=args.name, checksums=args.checksums, log=_log(args)
         )
     except (FileExistsError, NotADirectoryError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -142,7 +150,7 @@ def _cmd_rsync(args: argparse.Namespace) -> int:
     say(rsync_command(args.database, export_dir, args.destination))
     if args.exec:
         try:
-            run_rsync(args.database, export_dir, args.destination, log=say_err)
+            run_rsync(args.database, export_dir, args.destination, log=_log(args))
         except FileNotFoundError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 3
@@ -152,7 +160,7 @@ def _cmd_rsync(args: argparse.Namespace) -> int:
 def _cmd_merge(args: argparse.Namespace) -> int:
     criteria = _parse_criteria(args, default_states=("complete", "incomplete"))
     try:
-        report = merge_database(args.source, args.target, criteria, log=say_err)
+        report = merge_database(args.source, args.target, criteria, log=_log(args))
     except (NotADirectoryError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -162,7 +170,7 @@ def _cmd_merge(args: argparse.Namespace) -> int:
 
 def _cmd_verify(args: argparse.Namespace) -> int:
     try:
-        report = verify_transfer(args.database, args.plan, log=say_err)
+        report = verify_transfer(args.database, args.plan, log=_log(args))
     except (NotADirectoryError, FileNotFoundError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -178,7 +186,7 @@ def _cmd_verify(args: argparse.Namespace) -> int:
 
 def _cmd_refresh(args: argparse.Namespace) -> int:
     try:
-        refresh_database(args.database, log=say_err)
+        refresh_database(args.database, log=_log(args))
     except NotADirectoryError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -189,7 +197,7 @@ def _cmd_migrate_manifests(args: argparse.Namespace) -> int:
     if not args.database.is_dir():
         print(f"error: {args.database} is not a database directory", file=sys.stderr)
         return 2
-    report = upgrade_manifests(args.database, dry_run=not args.apply, log=say_err)
+    report = upgrade_manifests(args.database, dry_run=not args.apply, log=_log(args))
     mode = "applied" if args.apply else "dry run (nothing written; pass --apply)"
     say(
         f"{mode}: {len(report.upgraded)} manifest(s) "
@@ -211,37 +219,52 @@ def main(argv: list[str] | None = None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     sub = parser.add_subparsers(dest="command", required=True)
+    common = argparse.ArgumentParser(add_help=False)  # an option of every subcommand
+    common.add_argument(
+        "--quiet",
+        action="store_true",
+        help="do not report progress and narration; errors and the subcommand's "
+        "result are still printed",
+    )
 
-    export = sub.add_parser("export", help="write a selection to <db>/export/<name>/")
+    export = sub.add_parser(
+        "export", parents=[common], help="write a selection to <db>/export/<name>/"
+    )
     export.add_argument("database", type=Path, help="database root")
     export.add_argument("--name", default="selection", help="export directory name")
     export.add_argument("--checksums", choices=("recorded", "all"), default="recorded")
     _add_selection_flags(export, ("complete",))
     export.set_defaults(func=_cmd_export)
 
-    rsync = sub.add_parser("rsync", help="assemble (or run) the rsync transport")
+    rsync = sub.add_parser("rsync", parents=[common], help="assemble (or run) the rsync transport")
     rsync.add_argument("database", type=Path, help="database root")
     rsync.add_argument("--name", default="selection", help="export directory name")
     rsync.add_argument("--destination", required=True, help="user@host:/path/to/db/")
     rsync.add_argument("--exec", action="store_true", help="run the command")
     rsync.set_defaults(func=_cmd_rsync)
 
-    merge = sub.add_parser("merge", help="import one database into another")
+    merge = sub.add_parser("merge", parents=[common], help="import one database into another")
     merge.add_argument("source", type=Path, help="source database root")
     merge.add_argument("target", type=Path, help="target database root")
     _add_selection_flags(merge, ("complete", "incomplete"))
     merge.set_defaults(func=_cmd_merge)
 
-    verify = sub.add_parser("verify", help="check a database against an export plan")
+    verify = sub.add_parser(
+        "verify", parents=[common], help="check a database against an export plan"
+    )
     verify.add_argument("database", type=Path, help="database root")
     verify.add_argument("--plan", type=Path, required=True, help="transfer.json path")
     verify.set_defaults(func=_cmd_verify)
 
-    refresh = sub.add_parser("refresh", help="regenerate the database-root artifacts")
+    refresh = sub.add_parser(
+        "refresh", parents=[common], help="regenerate the database-root artifacts"
+    )
     refresh.add_argument("database", type=Path, help="database root")
     refresh.set_defaults(func=_cmd_refresh)
 
-    migrate = sub.add_parser("migrate-manifests", help="rewrite every MANIFEST to clean v2")
+    migrate = sub.add_parser(
+        "migrate-manifests", parents=[common], help="rewrite every MANIFEST to clean v2"
+    )
     migrate.add_argument("database", type=Path, help="database root")
     migrate.add_argument("--apply", action="store_true", help="write (default is a dry run)")
     migrate.set_defaults(func=_cmd_migrate_manifests)

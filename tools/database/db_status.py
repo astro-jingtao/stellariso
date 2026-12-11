@@ -13,7 +13,8 @@ data is never deleted or refetched by this tool.
 Writes ``db_status.md`` and ``db_status.json`` next to the database's
 inventory and prints the console digest on stdout; the scan's progress
 goes to stderr. ``--stdout`` prints the full markdown instead of writing
-files, so a file or a pipe receives markdown alone. (The former per-family
+files, so a file or a pipe receives markdown alone; ``--quiet`` turns the
+progress off. (The former per-family
 ``blueprint_status.*`` reports are superseded by this one; any old
 files at the database root are left in place.)
 """
@@ -52,6 +53,11 @@ def main(argv: list[str] | None = None) -> int:
         help="scan only these families (default: every registered family)",
     )
     parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="do not report the scan's progress; the digest and errors are still printed",
+    )
+    parser.add_argument(
         "--no-cache",
         action="store_true",
         help="bypass the database's quick-signature cache: every "
@@ -68,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
         args.database,
         families=args.families,
         cache=not args.no_cache,
-        log=say_err,
+        log=None if args.quiet else say_err,
     )
     if args.stdout:
         print(render_markdown(report), end="")

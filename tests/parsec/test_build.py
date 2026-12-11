@@ -300,3 +300,15 @@ class TestThroughTheDatabase:
         assert "471 fetch-stage cells" in captured.err
         assert "941 form submissions" in captured.err
         assert f"{WEB.key}/{cell.label}: linear missing" in captured.err
+
+    def test_the_cli_refuses_a_quiet_dry_run(self, tmp_path: Path, capsys):
+        """A dry run is all reporting: with ``--quiet`` it would print
+        nothing, so the tool refuses the combination."""
+        assert (
+            build_main([str(tmp_path / "db"), "--families", "parsec", "--dry-run", "--quiet"]) == 2
+        )
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert captured.err == (
+            "error: a dry run is all reporting, which --quiet turns off; drop --quiet\n"
+        )

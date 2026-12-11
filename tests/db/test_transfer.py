@@ -567,3 +567,66 @@ class TestTool:
             "1 already current, 0 refused\n"
         )
         assert captured.err == ""
+
+    def test_quiet_silences_the_reporting_and_keeps_each_result(self, tmp_path, monkeypatch, capfd):
+        """``--quiet`` on every subcommand: nothing is reported — the
+        output of an rsync it runs included — the result is the one the
+        subcommand states anyway, and an error still reaches stderr."""
+        db = tmp_path / "db"
+        _product(db, _cell(0.0))
+        merged = tmp_path / "merged"
+        receiver = tmp_path / "receiver"
+        receiver.mkdir()
+        # an rsync that marks its own standard output after every run
+        wrapper = tmp_path / "bin" / "rsync"
+        wrapper.parent.mkdir()
+        wrapper.write_text(
+            f'#!/bin/sh\n{shutil.which("rsync")} "$@"\nstatus=$?\n'
+            'echo "rsync has run"\nexit $status\n',
+            encoding="utf-8",
+        )
+        wrapper.chmod(0o755)
+        monkeypatch.setenv("PATH", f"{wrapper.parent}{os.pathsep}{os.environ['PATH']}")
+        commands = [
+            ["export", str(db), "--name", "send", "--quiet"],
+            [
+                "rsync",
+                str(db),
+                "--name",
+                "send",
+                "--destination",
+                f"{receiver}/",
+                "--exec",
+                "--quiet",
+            ],
+            ["merge", str(db), str(merged), "--quiet"],
+            [
+                "verify",
+                str(receiver),
+                "--plan",
+                str(receiver / "export" / "send" / "transfer.json"),
+                "--quiet",
+            ],
+            ["refresh", str(db), "--quiet"],
+            ["migrate-manifests", str(db), "--quiet"],
+        ]
+        for command in commands:
+            assert transfer_main(command) == 0, command
+        captured = capfd.readouterr()
+        assert captured.err == ""
+        assert "rsync has run" not in captured.out
+        out = captured.out.splitlines()
+        plan = db / "export" / "send" / "transfer.json"
+        assert out[0].startswith(f"wrote {plan} (1 products, ")
+        assert out[1] == rsync_command(db, db / "export" / "send", f"{receiver}/")
+        assert out[2].startswith(f"merge {db} -> {merged}: 1 product(s) merged whole, ")
+        assert out[4].startswith(f"verify {receiver} against ")
+        assert out[5] == (
+            "dry run (nothing written; pass --apply): 0 manifest(s) would be upgraded to v2, "
+            "1 already current, 0 refused"
+        )
+        # an error still reaches stderr, alone
+        assert transfer_main(["export", str(db), "--name", "send", "--quiet"]) == 2
+        captured = capfd.readouterr()
+        assert captured.out == ""
+        assert captured.err.startswith(f"error: {plan.parent} already exists")

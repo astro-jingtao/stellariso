@@ -13,7 +13,7 @@ blueprint and the fetched content stays visible. Re-running completes
 whatever is missing; already verified products are never re-fetched
 or re-computed. The build's reporting — the scan, every product fetched
 or kept, every NOTICE, and the plan of ``--dry-run`` — goes to stderr;
-nothing is written to stdout.
+nothing is written to stdout. ``--quiet`` turns the reporting off.
 
     python tools/database/build_database.py /path/to/database --dry-run
     python tools/database/build_database.py /path/to/database --families padova
@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import sys
 
 import stellariso
 from stellariso.progress import say_err
@@ -64,7 +65,18 @@ def main(argv: list[str] | None = None) -> int:
         help="seconds waited after every form submission (default 5.0; "
         "the service is a small public host)",
     )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="do not report progress and narration (errors are still printed)",
+    )
     args = parser.parse_args(argv)
+    if args.quiet and args.dry_run:
+        print(
+            "error: a dry run is all reporting, which --quiet turns off; drop --quiet",
+            file=sys.stderr,
+        )
+        return 2
 
     stellariso.build_database(
         args.database,
@@ -73,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
         extract=not args.no_extract,
         cache=not args.no_cache,
         form_pause=args.form_pause,
-        log=say_err,
+        log=None if args.quiet else say_err,
     )
     return 0
 

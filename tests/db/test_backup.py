@@ -1180,3 +1180,49 @@ class TestStreams:
         captured = capfd.readouterr()
         assert captured.out == ""
         assert "restored version 1" in captured.err
+
+    def test_quiet_reports_nothing_and_states_each_outcome_on_stdout(
+        self, database, repository, tmp_path, monkeypatch, capfd
+    ):
+        """``--quiet`` on every subcommand: nothing is reported, the output
+        rsync prints included, and the outcome a command otherwise only
+        reports is then stated on stdout."""
+        # an rsync that marks its own standard output after every run
+        wrapper = tmp_path / "bin" / "rsync"
+        wrapper.parent.mkdir()
+        wrapper.write_text(
+            f'#!/bin/sh\n{shutil.which("rsync")} "$@"\nstatus=$?\n'
+            'echo "rsync has run"\nexit $status\n',
+            encoding="utf-8",
+        )
+        wrapper.chmod(0o755)
+        monkeypatch.setenv("PATH", f"{wrapper.parent}{os.pathsep}{os.environ['PATH']}")
+        target = tmp_path / "restored"
+        commands = [
+            ["create", str(database), "--quiet"],
+            ["backup", str(database), "--destination", repository, "--quiet"],
+            ["verify", str(database), "--destination", repository, "--quiet"],
+            ["restore", "--destination", repository, "--target", str(target), "--quiet"],
+            ["list", str(database), "--destination", repository, "--quiet"],
+            ["push", str(database), "--destination", repository, "--quiet"],
+        ]
+        for command in commands:
+            assert main(command) == 0, command
+        captured = capfd.readouterr()
+        assert captured.err == ""
+        assert "rsync has run" not in captured.out
+        out = captured.out.splitlines()
+        assert out[0].startswith("version 1 of ")
+        assert out[1].startswith("version 2 of ")
+        assert out[2] == "pushed version 2 (5 object(s) sent)"
+        assert out[3].startswith(f"verify version 2 against {repository}: OK — ")
+        assert out[4].startswith("restored version 2 to ")
+        assert out[5].startswith(f"{database}: 2 version(s) kept locally")
+        assert out[-1] == "pushed version 2 (0 object(s) sent)"
+        assert _restored(target) == _backed_up(database)
+        # an error still reaches stderr, alone
+        missing = f"{tmp_path / 'missing'}/"
+        assert main(["verify", str(database), "--destination", missing, "--quiet"]) == 2
+        captured = capfd.readouterr()
+        assert captured.out == ""
+        assert "not reachable by rsync" in captured.err

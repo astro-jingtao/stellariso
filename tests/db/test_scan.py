@@ -525,3 +525,15 @@ class TestScanProgress:
         assert "scanning parsec:" in captured.err
         assert "scanned parsec: 1 product(s) in " in captured.err
         assert (db / "db_status.md").is_file()
+
+    def test_cli_quiet_leaves_stdout_as_it_is_and_stderr_empty(self, db, capsys):
+        """``--quiet``: the same stdout — the digest and the line naming the
+        files written — and no progress on stderr."""
+        cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
+        _write_product(db, WEB.key, cell.label, _expected(cell))
+        assert status_main([str(db), "--families", "parsec", "--no-cache"]) == 0
+        loud = capsys.readouterr().out
+        assert status_main([str(db), "--families", "parsec", "--no-cache", "--quiet"]) == 0
+        captured = capsys.readouterr()
+        assert captured.out == loud
+        assert captured.err == ""

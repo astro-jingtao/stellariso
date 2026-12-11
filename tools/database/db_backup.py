@@ -36,12 +36,15 @@ Every command reports its progress and narration on stderr, rsync's own
 progress included; stdout carries what a command states as its result:
 the version summary of ``backup`` and ``create``, the listing of ``list``,
 the findings of ``verify`` — each line written out at once, so the two
-streams keep their order when they are redirected into one.
+streams keep their order when they are redirected into one. Every
+subcommand takes ``--quiet``: the reporting is off, stderr carries errors
+alone, and the command still states its outcome on stdout.
 """
 
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 from pathlib import Path
 import subprocess
 import sys
@@ -57,17 +60,26 @@ from stellariso.exceptions import DataIntegrityError
 from stellariso.progress import say, say_err
 
 
+def _log(args: argparse.Namespace) -> Callable[[str], None] | None:
+    """The log a subcommand reports through: off under ``--quiet``."""
+    return None if args.quiet else say_err
+
+
 def _cmd_backup(args: argparse.Namespace) -> int:
     version = create_backup(
         args.database,
         destination=args.destination,
         dry_run=args.dry_run,
         cache=not args.no_cache,
-        log=say_err,
+        log=_log(args),
     )
     say(("planned " if args.dry_run else "") + version.summary())
     if args.destination is not None and not args.dry_run:
-        report = push_backup(args.database, args.destination, version=version.number, log=say_err)
+        report = push_backup(
+            args.database, args.destination, version=version.number, log=_log(args)
+        )
+        if args.quiet:
+            say(report.summary())  # the reporting carries it otherwise
         return 0 if not report.unrestorable else 1
     return 0
 
@@ -78,14 +90,16 @@ def _cmd_create(args: argparse.Namespace) -> int:
         destination=args.destination,
         dry_run=args.dry_run,
         cache=not args.no_cache,
-        log=say_err,
+        log=_log(args),
     )
     say(("planned " if args.dry_run else "") + version.summary())
     return 0
 
 
 def _cmd_push(args: argparse.Namespace) -> int:
-    report = push_backup(args.database, args.destination, version=args.version, log=say_err)
+    report = push_backup(args.database, args.destination, version=args.version, log=_log(args))
+    if args.quiet:
+        say(report.summary())  # the reporting carries it otherwise
     return 0 if not report.unrestorable else 1
 
 
@@ -93,7 +107,7 @@ def _cmd_list(args: argparse.Namespace) -> int:
     if args.database is None and args.destination is None:
         print("error: give a database and/or --destination", file=sys.stderr)
         return 2
-    say(list_backups(args.database, args.destination, log=say_err))
+    say(list_backups(args.database, args.destination, log=_log(args)))
     return 0
 
 
@@ -103,8 +117,10 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         args.destination,
         version=args.version,
         checksum=args.checksum,
-        log=say_err,
+        log=_log(args),
     )
+    if args.quiet:
+        say(report.summary())  # the reporting carries it otherwise
     for name in report.missing:
         say(f"  missing: {name}")
     for name in report.size_mismatches:
@@ -117,13 +133,15 @@ def _cmd_verify(args: argparse.Namespace) -> int:
 
 
 def _cmd_restore(args: argparse.Namespace) -> int:
-    restore_backup(
+    report = restore_backup(
         args.destination,
         args.target,
         version=args.version,
         keep_cache=args.keep_cache,
-        log=say_err,
+        log=_log(args),
     )
+    if args.quiet:
+        say(report.summary())  # the reporting carries it otherwise
     return 0
 
 
@@ -133,6 +151,13 @@ def main(argv: list[str] | None = None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     sub = parser.add_subparsers(dest="command", required=True)
+    common = argparse.ArgumentParser(add_help=False)  # an option of every subcommand
+    common.add_argument(
+        "--quiet",
+        action="store_true",
+        help="do not report progress and narration; errors and the command's "
+        "result are still printed",
+    )
 
     def database_arg(p: argparse.ArgumentParser) -> None:
         p.add_argument("database", type=Path, help="database root")
@@ -162,25 +187,31 @@ def main(argv: list[str] | None = None) -> int:
         )
         p.set_defaults(func=_cmd_backup)
 
-    backup = sub.add_parser("backup", help="record a version and push it")
+    backup = sub.add_parser("backup", parents=[common], help="record a version and push it")
     recording_args(backup)
 
-    create = sub.add_parser("create", help="record a version under <db>/backup/")
+    create = sub.add_parser("create", parents=[common], help="record a version under <db>/backup/")
     recording_args(create)
     create.set_defaults(func=_cmd_create)  # --destination is for the version number only
 
-    push = sub.add_parser("push", help="send a version's objects and the manifests")
+    push = sub.add_parser(
+        "push", parents=[common], help="send a version's objects and the manifests"
+    )
     database_arg(push)
     destination_arg(push, required=True)
     version_arg(push)
     push.set_defaults(func=_cmd_push)
 
-    listing = sub.add_parser("list", help="list the versions kept locally and remotely")
+    listing = sub.add_parser(
+        "list", parents=[common], help="list the versions kept locally and remotely"
+    )
     listing.add_argument("database", type=Path, nargs="?", default=None)
     destination_arg(listing, required=False)
     listing.set_defaults(func=_cmd_list)
 
-    verify = sub.add_parser("verify", help="check a version against the repository")
+    verify = sub.add_parser(
+        "verify", parents=[common], help="check a version against the repository"
+    )
     database_arg(verify)
     destination_arg(verify, required=True)
     version_arg(verify)
@@ -193,7 +224,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     verify.set_defaults(func=_cmd_verify)
 
-    restore = sub.add_parser("restore", help="rebuild a version from the repository")
+    restore = sub.add_parser(
+        "restore", parents=[common], help="rebuild a version from the repository"
+    )
     destination_arg(restore, required=True)
     restore.add_argument("--target", type=Path, required=True, help="an empty or absent directory")
     version_arg(restore)

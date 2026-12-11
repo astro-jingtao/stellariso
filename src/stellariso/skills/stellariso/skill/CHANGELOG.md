@@ -4,6 +4,9 @@ Notable changes, newest first. Format: skill-forge `templates/changelog.md`.
 
 ## 2026-12-11
 
+### Added
+- `--quiet` on every command-line tool (`build_database.py`, `fetch_parsec_isochrones.py`, `db_status.py`, and every subcommand of `db_transfer.py` and `db_backup.py`): the progress reporting is off, `stderr` carries errors alone, and the command still states its outcome on `stdout`. `build_database.py --dry-run --quiet` is refused: a dry run is all reporting.
+
 ### Changed
 - Every command-line tool reports its progress and narration on `stderr`, on a terminal too, and keeps `stdout` for the command's result; the progress rsync itself prints for a push, a restore and the export transport follows the reporting. Before, only `db_status.py --stdout` kept its progress off `stdout`.
 

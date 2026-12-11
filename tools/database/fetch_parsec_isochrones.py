@@ -20,7 +20,7 @@ COLIBRI S_LMC_08_web, UBVRIJHK YBC Vega magnitudes, isochrone tables):
 The job's narration goes to stderr; stdout carries what the run
 produced — the row count and checksum, and the files written — each line
 written out at once, so the two streams keep their order when they are
-redirected into one.
+redirected into one. ``--quiet`` turns the narration off.
 """
 
 from __future__ import annotations
@@ -59,6 +59,11 @@ def main(argv: list[str] | None = None) -> int:
         help="output table path (default: cmd_<output_name>.dat); the record "
         "is written next to it as <out>.record.json",
     )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="do not narrate the job; errors and what the run produced are still printed",
+    )
     args = parser.parse_args(argv)
 
     overrides = {name: getattr(args, name) for name in _FLAGGED}
@@ -66,10 +71,12 @@ def main(argv: list[str] | None = None) -> int:
     fields = CmdFieldSet.from_overrides(**overrides)
 
     client = CmdFormClient()
-    say_err("submitting CMD form job...")
+    if not args.quiet:
+        say_err("submitting CMD form job...")
     job = client.submit(fields)
-    say_err(f"job submitted {job.submitted_at}, completed {job.completed_at}")
-    say_err(f"output: {job.output_url} (server keeps it {job.retention_note})")
+    if not args.quiet:
+        say_err(f"job submitted {job.submitted_at}, completed {job.completed_at}")
+        say_err(f"output: {job.output_url} (server keeps it {job.retention_note})")
     out = client.fetch_output(job)
     say(f"{out.n_data_rows} data rows, sha256 {out.sha256}")
 

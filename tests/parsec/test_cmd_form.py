@@ -360,8 +360,31 @@ class TestFetchOutput:
             client.fetch_output(job)
 
 
+class _StubFetchClient:
+    """A ``CmdFormClient`` stand-in answering from the captured table; no
+    network."""
+
+    def submit(self, fields):
+        return SimpleNamespace(
+            submitted_at="2026-10-16T00:00:00Z",
+            completed_at="2026-10-16T00:00:08Z",
+            output_url="https://stev.oapd.inaf.it/tmp/output1.dat",
+            retention_note="2 h",
+        )
+
+    def fetch_output(self, job):
+        return SimpleNamespace(
+            filename="output1.dat",
+            content=TABLE,
+            sha256=hashlib.sha256(TABLE).hexdigest(),
+            n_data_rows=3,
+            record=lambda: {"request_fields": {}},
+        )
+
+
 class TestFetchTool:
-    """The command-line form of one submission."""
+    """The command-line form of one submission: the job's narration goes to
+    stderr, what the run produced to stdout."""
 
     def test_the_tool_starts_and_its_help_names_every_flag(self, capsys):
         with pytest.raises(SystemExit) as exc:
@@ -372,27 +395,7 @@ class TestFetchTool:
             assert f"--{name} " in shown
 
     def test_narration_on_stderr_and_the_result_on_stdout(self, tmp_path, monkeypatch, capsys):
-        class _Client:
-            """Answers from the captured table; no network."""
-
-            def submit(self, fields):
-                return SimpleNamespace(
-                    submitted_at="2026-10-16T00:00:00Z",
-                    completed_at="2026-10-16T00:00:08Z",
-                    output_url="https://stev.oapd.inaf.it/tmp/output1.dat",
-                    retention_note="2 h",
-                )
-
-            def fetch_output(self, job):
-                return SimpleNamespace(
-                    filename="output1.dat",
-                    content=TABLE,
-                    sha256=hashlib.sha256(TABLE).hexdigest(),
-                    n_data_rows=3,
-                    record=lambda: {"request_fields": {}},
-                )
-
-        monkeypatch.setattr(fetch_tool, "CmdFormClient", _Client)
+        monkeypatch.setattr(fetch_tool, "CmdFormClient", _StubFetchClient)
         target = tmp_path / "isos" / "table.dat"
         assert fetch_main(["--isoc_isagelog", "1", "--out", str(target)]) == 0
         captured = capsys.readouterr()
@@ -409,3 +412,14 @@ class TestFetchTool:
         ]
         assert target.read_bytes() == TABLE
         assert json.loads(record.read_text(encoding="utf-8")) == {"request_fields": {}}
+
+    def test_quiet_keeps_the_result_and_prints_no_narration(self, tmp_path, monkeypatch, capsys):
+        monkeypatch.setattr(fetch_tool, "CmdFormClient", _StubFetchClient)
+        assert fetch_main(["--isoc_isagelog", "1", "--out", str(tmp_path / "a.dat")]) == 0
+        loud = capsys.readouterr().out
+        assert (
+            fetch_main(["--isoc_isagelog", "1", "--out", str(tmp_path / "b.dat"), "--quiet"]) == 0
+        )
+        captured = capsys.readouterr()
+        assert captured.err == ""
+        assert captured.out == loud.replace("a.dat", "b.dat")
