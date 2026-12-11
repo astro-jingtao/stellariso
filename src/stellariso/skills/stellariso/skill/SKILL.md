@@ -34,15 +34,15 @@ construct("mist/1.2", paths=… or database=…) ──► MistIso / PadovaIso /
 
 ## Hard Rules
 
-- **R1 — Never interpolate across isochrones.** Age and composition are
+- **R1 — No interpolation across isochrones.** Age and composition are
   selected, never blended: `selection="exact"` requires an available
-  grid point, `selection="nearest"` snaps and warns
-  (`NearestGridPointWarning`). Do not work around this by manually
-  blending two isochrones — restate the query at an available grid
-  point, or accept the nearest one knowingly.
-- **R2 — Never extrapolate within an isochrone.** A queried mass
-  outside the tabulated range raises `UnsafeInterpolationError`; widen
-  or move the question instead of catching the error away.
+  grid point, `selection="nearest"` returns the nearest one and warns
+  (`NearestGridPointWarning`). stellariso interpolates along mass inside
+  one isochrone only — no verified coordinate aligns a row of one
+  isochrone with a row of the next, so a blend could join different
+  evolutionary stages.
+- **R2 — No extrapolation within an isochrone.** A queried mass outside
+  the tabulated range raises `UnsafeInterpolationError`.
 - **R3 — Model strings are version-qualified.** `"mist/1.2"`, not
   `"mist"`: APIs that must know the release reject a bare family name.
   The stated release is validated against what the files say about
@@ -59,7 +59,7 @@ construct("mist/1.2", paths=… or database=…) ──► MistIso / PadovaIso /
   the numbers come from a different grid point than the one requested;
   `PhaseMappingWarning` from `get_phase` means the mass straddles a
   phase boundary (the answer is `"unknown"`). Both are provenance, not
-  noise; propagate them to the user, do not silence them.
+  noise.
 
 ## Decision table
 

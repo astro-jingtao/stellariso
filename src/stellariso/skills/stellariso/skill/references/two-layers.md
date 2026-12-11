@@ -36,7 +36,9 @@ Under `nearest`, each requested coordinate snaps independently and any
 real snapping emits `NearestGridPointWarning` with the distances. The
 returned `Isochrone` carries `iso.selection` (the values used) and
 `iso.selection_info` (`method`, `requested`, `returned`, and under
-`nearest` the per-axis `distances`).
+`nearest` the per-axis `distances`). An age or a composition between two
+grid points is never interpolated (Hard Rule R1): the query gets the
+source's own isochrone nearest to it, or raises.
 
 ## The two layers of one isochrone
 
@@ -83,11 +85,10 @@ Neither Padova archive publishes a per-row phase; `phase` is derived
   the most massive stars of the youngest isochrones (Z <= 0.001 at
   log age <= 7.1, Z >= 0.004 at log age <= 6.9), which cross to the
   yellow side without a red-giant branch — the giant rows are
-  `'unknown'` and a `PhaseMappingWarning` is raised — filter on
-  `phase != 'unknown'`, and read the warning as "not identifiable",
-  never as a stage. The vocabulary carries no subgiant or
-  thermally-pulsing stage; Wolf-Rayet rows and the post-AGB/white-dwarf
-  tail are classified by their own rules.
+  `'unknown'` and a `PhaseMappingWarning` is raised: read the warning
+  as "not identifiable", never as a stage. The vocabulary carries no
+  subgiant or thermally-pulsing stage; Wolf-Rayet rows and the
+  post-AGB/white-dwarf tail are classified by their own rules.
 
 ## Physical parameters and identity
 
@@ -104,8 +105,7 @@ product), `derived` (fixed by a stated relation, recorded with
 `depends_on` and `relation`), `implicit` (the computation necessarily
 used it but the published data cannot recover the value — asking for
 the value raises and reports the status), plus `unknown` and
-`not_applicable`. Never invent a value for an implicit parameter;
-report it as not recoverable.
+`not_applicable`.
 
 ## Within-isochrone interpolation
 
@@ -126,8 +126,7 @@ out, record = stellariso.interpolate_along(
   fields at once. Fields resolve as unified names first, native columns
   second.
 - Methods: `"linear"` and `"pchip"`. Queries outside the coordinate's
-  tabulated range raise `UnsafeInterpolationError` — never extrapolate
-  (Hard Rule R2).
+  tabulated range raise `UnsafeInterpolationError` (Hard Rule R2).
 - Both return an `InterpolationRecord` (with `record=True` for `at`):
   coordinate, method, requested values, bracketing node indices, node
   values, and the nodes' phases — the audit trail to persist with any

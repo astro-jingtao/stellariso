@@ -88,7 +88,7 @@ introspect (`sorted(iso.field_specs)`) rather than assuming a name.
 | ------ | ------- | -------- |
 | `ValueError: model must be version-qualified` | bare family name passed | pass `"family/release"` |
 | `ValueError: ... does not match the data` | the files state a different release than `model=` | fix the model string or the files |
-| `GridPointNotFoundError` | exact miss, unpinned multi-valued axis, or no candidate after snapping | pin the listed axes; use `selection="nearest"` knowingly |
-| `UnsafeInterpolationError` | queried mass outside the tabulated range | move the query inside the range; never extrapolate |
+| `GridPointNotFoundError` | exact miss, unpinned multi-valued axis, or no candidate after snapping | pin the listed axes, or pass `selection="nearest"` |
+| `UnsafeInterpolationError` | queried mass outside the tabulated range | move the query inside the tabulated range |
 | `ValueError` from `construct('mist')` without data | no `paths=`/`database=` | build a database first (R4) |
-| `NearestGridPointWarning` | the answer comes from a snapped grid point | report the substitution; do not silence |
+| `NearestGridPointWarning` | the answer comes from a snapped grid point | its message names the requested values, the returned ones and the distances |
