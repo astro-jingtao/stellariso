@@ -199,7 +199,7 @@ class IsochroneGrid:
 
         Parameters
         ----------
-        method
+        method : str, optional
             ``"exact"``: every requested coordinate must match an available
             grid point (``GridPointNotFoundError`` otherwise). ``"nearest"``:
             each coordinate snaps to the nearest available value
@@ -258,9 +258,9 @@ def open_grid(path: str | os.PathLike, model: str | None = None) -> IsochroneGri
 
     Parameters
     ----------
-    path
+    path : str or os.PathLike
         One isochrone file, or a directory whose files are read.
-    model
+    model : str or None, optional
         Family only (``"mist"``) or version-qualified (``"mist/1.2"``):
         that backend reads every file it recognizes under ``path``, and a
         stated release is validated against the files' own identity.

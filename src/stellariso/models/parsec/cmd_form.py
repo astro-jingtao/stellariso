@@ -674,18 +674,18 @@ class CmdFormClient:
 
     Parameters
     ----------
-    cmd_version
+    cmd_version : str, optional
         The CMD version whose endpoint is submitted to.
-    session
+    session : requests.Session or None, optional
         The HTTP session used; without one, a session with the form
         request headers and the form host's bundled TLS intermediate is
         made.
-    submit_timeout
+    submit_timeout : float, optional
         Seconds the synchronous job submission may take.
-    download_timeout
+    download_timeout : float, optional
         Seconds the output download — and the form GET of ``check_form``
         — may take.
-    check_form
+    check_form : bool, optional
         GET the form before submitting to verify the payload names
         against the live form (the default; the upstream once renamed
         the isochrone range fields, and stale payloads run fine and

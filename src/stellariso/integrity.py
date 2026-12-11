@@ -52,16 +52,16 @@ def download_file(
 
     Parameters
     ----------
-    url
+    url : str
         The remote file's URL.
-    target
+    target : pathlib.Path
         The local path the file lands at.
-    session
+    session : requests.Session
         The requests session the download goes through.
-    timeout
+    timeout : float or tuple of float, optional
         requests' connect/read timeout; a pair separates the two (a
         caller that tries several hosts wants the connect side short).
-    log
+    log : callable or None, optional
         When given, start, periodic byte progress, and completion lines
         are reported to it; ``None`` (the default) reports nothing.
     """
@@ -112,9 +112,9 @@ def verify_checksum(path: str | Path, expected: str | None) -> str:
 
     Parameters
     ----------
-    path
+    path : str or pathlib.Path
         The file hashed.
-    expected
+    expected : str or None
         The recorded hex sha256; when none is given, the actual checksum
         is returned unchanged and callers decide whether to warn —
         upstreams that publish no checksums are recorded, never silently

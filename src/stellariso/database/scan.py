@@ -407,18 +407,18 @@ def scan_database(
 
     Parameters
     ----------
-    database
+    database : str or pathlib.Path
         The database root scanned.
-    families
+    families : (list of str) or None, optional
         The families scanned; every registered family when omitted.
-    cache
+    cache : bool or SignatureCache, optional
         ``True`` (the default) loads-or-creates the writable cache at
         the root and saves it when the scan taught it anything; ``False``
         bypasses the cache entirely — every check reads the file (the
         force-full-check mode); an explicit :class:`SignatureCache`
         instance is used as given (``writable=False`` for scans that must
         write nothing).
-    log
+    log : callable or None, optional
         Receives the progress reported for each family; ``None`` turns the
         reporting off.
     """

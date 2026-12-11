@@ -79,7 +79,7 @@ def _mini_form(without: str = "") -> str:
 
     Parameters
     ----------
-    without
+    without : str, optional
         A control to drop from the page, to simulate upstream drift; none
         when empty.
     """

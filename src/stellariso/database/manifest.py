@@ -317,11 +317,11 @@ def upgrade_manifests(
 
     Parameters
     ----------
-    database
+    database : str or pathlib.Path
         The database whose product manifests are rewritten.
-    dry_run
+    dry_run : bool, optional
         Compute and report everything but write nothing.
-    log
+    log : callable or None, optional
         Called with one line per report; ``None`` turns the reporting
         off. The report carries every refusal either way.
     """

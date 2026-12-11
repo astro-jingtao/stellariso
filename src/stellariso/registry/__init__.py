@@ -276,11 +276,11 @@ def phase_mapping(backend: str, product: str, variant: str = "standard") -> Phas
 
     Parameters
     ----------
-    backend
+    backend : str
         The model family the product belongs to.
-    product
+    product : str
         The product whose mapping is returned.
-    variant
+    variant : str, optional
         Selects between a product's declared mappings when it declares
         more than one; ``"standard"`` is the default.
     """
@@ -333,12 +333,12 @@ def _choose(entry: dict, dynamic: Mapping[str, Any]) -> dict | None:
 
     Parameters
     ----------
-    entry
+    entry : dict
         One registry parameter entry. ``when`` on the entry itself gates
         the whole entry; ``alternatives`` are tried in order, the first
         whose ``when`` passes wins, and an alternative without ``when``
         always passes (put it last as fallback).
-    dynamic
+    dynamic : mapping of str to Any
         The reader-supplied values a ``when`` condition is judged against.
     """
     when = entry.get("when")
@@ -419,11 +419,11 @@ def resolve_parameters(
 
     Parameters
     ----------
-    backend
+    backend : str
         The model family the product belongs to.
-    product
+    product : str
         The product whose parameter specs are built.
-    dynamic
+    dynamic : mapping of str to Any
         The values only the data files know, keyed by parameter name
         (e.g. ``{"log_age": (9.0, 9.5), "initial_z": 0.0152}``).
         Omitting a key selects the registry's fallback variant for

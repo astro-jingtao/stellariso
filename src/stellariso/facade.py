@@ -60,16 +60,16 @@ class UnifiedIso(IsochroneGrid, ABC):
 
         Parameters
         ----------
-        field
+        field : str
             The unified field queried.
-        mass
+        mass : float
             The initial mass interpolated at.
-        log_age
+        log_age : float or None, optional
             The isochrone's log10 age; the backend coordinates below select
             the rest.
-        interp
+        interp : str, optional
             The within-isochrone method: ``linear`` or ``pchip``.
-        selection
+        selection : str, optional
             ``nearest`` (the default) snaps each coordinate to the nearest
             available value and warns and records any snapping; ``exact``
             requires an available grid point.
@@ -179,7 +179,7 @@ class MistIso(UnifiedIso):
 
         Parameters
         ----------
-        paths
+        paths : str or pathlib.Path or iterable of (str or pathlib.Path) or None, optional
             The MIST isochrone files of one product, or directories
             holding them; required — there is nothing to load without.
         """
@@ -212,7 +212,7 @@ class PadovaIso(UnifiedIso):
 
         Parameters
         ----------
-        paths
+        paths : str or pathlib.Path or iterable of (str or pathlib.Path) or None, optional
             Those catalog files, or directories holding them; required —
             the archives are never fetched on demand.
         """
@@ -245,7 +245,7 @@ class ParsecIso(UnifiedIso):
 
         Parameters
         ----------
-        paths
+        paths : str or pathlib.Path or iterable of (str or pathlib.Path) or None, optional
             The downloaded ``output*.dat`` tables, or directories holding
             them; required — nothing is fetched on demand.
         """
@@ -284,15 +284,15 @@ def construct(
 
     Parameters
     ----------
-    model
+    model : str
         Version-qualified: ``"mist/1.2"``, ``"parsec/v1.2S+COLIBRI PR16"``.
-    paths
+    paths : str or pathlib.Path or iterable of (str or pathlib.Path) or None, optional
         Files or directories of the product that you hold; not together
         with ``database``.
-    database
+    database : Database or str or pathlib.Path or None, optional
         A database built with ``stellariso.build_database``, given as the
         opened object or as its path; not together with ``paths``.
-    label
+    label : str or None, optional
         With ``database``: picks one product when a release publishes
         several (e.g. rotation sets); required only where the choice is
         not unique.

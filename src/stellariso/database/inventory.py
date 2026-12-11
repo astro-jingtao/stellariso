@@ -113,9 +113,9 @@ def refresh_database(database: str | Path, *, log: Callable[[str], None] | None 
 
     Parameters
     ----------
-    database
+    database : str or pathlib.Path
         The database root whose derived artifacts are regenerated.
-    log
+    log : callable or None, optional
         Called with one line per report; ``None`` turns the reporting off.
     """
     log = reporter(log)

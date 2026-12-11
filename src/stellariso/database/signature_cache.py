@@ -97,10 +97,10 @@ class SignatureCache:
 
     Parameters
     ----------
-    root
+    root : str or pathlib.Path
         The database root: the store file lives there, and the keys are
         the paths relative to it.
-    writable
+    writable : bool, optional
         Load, serve recorded answers, record computed ones and save when
         dirty (the default); ``False`` serves and records in memory but
         never saves.
@@ -155,11 +155,11 @@ class SignatureCache:
 
         Parameters
         ----------
-        path
+        path : str or pathlib.Path
             The file whose fact is served or computed.
-        name
+        name : str
             The fact's name in the file's recorded entry.
-        compute
+        compute : callable
             Yields the fact when none is recorded.
         """
         key = self._store.signature(str(path))
@@ -193,15 +193,15 @@ def active_cache(
 
     Parameters
     ----------
-    root
+    root : str or pathlib.Path
         The database root whose own cache is loaded or created.
-    cache
+    cache : bool or SignatureCache
         ``True`` is the root's own cache, loaded or created with the
         given writability, and the caller's to save; ``False`` or ``None``
         is no cache: every file is read, the force-full-check mode; a
         :class:`SignatureCache` instance is used as given and is never
         the caller's to save — its writability is its owner's ruling.
-    writable
+    writable : bool, optional
         Whether a cache created here may save; a caller that must touch
         nothing (a dry run) asks for ``False``.
     """

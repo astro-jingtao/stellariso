@@ -626,9 +626,9 @@ def cells(track_set: TrackSet | str, *, sparse: bool = False) -> tuple[Cell, ...
 
     Parameters
     ----------
-    track_set
+    track_set : TrackSet or str
         The track set designed, by key or as a :class:`TrackSet`.
-    sparse
+    sparse : bool, optional
         Select the secondary tier's initial [M/H] slice instead (every
         other axis still at full extent); only a secondary set has such
         a slice.
@@ -669,9 +669,9 @@ def fetch_cells(track_set: TrackSet | str, *, sparse: bool | None = None) -> tup
 
     Parameters
     ----------
-    track_set
+    track_set : TrackSet or str
         The track set fetched, by key or as a :class:`TrackSet`.
-    sparse
+    sparse : bool or None, optional
         Fetch only the secondary tier's initial [M/H] slice; ``None``
         (the default) takes the slice for a secondary set and the full
         extent for a primary one, and ``False`` fetches a secondary

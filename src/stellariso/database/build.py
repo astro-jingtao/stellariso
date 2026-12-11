@@ -234,16 +234,16 @@ def build_database(
 
     Parameters
     ----------
-    database
+    database : str or pathlib.Path
         The database root; created when absent, except in a dry run.
-    models
+    models : (iterable of str) or None, optional
         The families the build is limited to; every registered family by
         default.
-    session
+    session : requests.Session or None, optional
         The HTTP session used as given for every family; without one each
         family's own default session applies (a declared CA bundle is
         honored).
-    cache
+    cache : bool or SignatureCache, optional
         ``True`` (the default) uses the root's ``signature_cache.json``
         (one ``stat`` per unchanged file;
         :mod:`~stellariso.database.signature_cache` for the whole
@@ -251,22 +251,22 @@ def build_database(
         bypasses it so every check reads the file (the force-full-check
         mode), and an explicit :class:`SignatureCache` instance is used
         as given.
-    dry_run
+    dry_run : bool, optional
         Report the plan — missing parts of clean products per family,
         with the manual-review list separate — and touch nothing (the
         scan serves the signature cache's recorded answers but never
         writes the cache file).
-    extract
+    extract : bool, optional
         Extract the package families' archives as their parts are fetched
         (the default); with ``False`` only the official archives are kept
         (the complete, self-contained backup), and ``Database.grid``
         extracts a product on first open, verifying the archive's sha256
         first — the right mode when the disk cannot hold the extracted
         form of every package at once.
-    form_pause
+    form_pause : float, optional
         Seconds waited after every form submission (the service is a
         small public host; the default keeps submissions polite).
-    log
+    log : callable or None, optional
         Called with one line per report; ``None`` turns the reporting off.
     """
     log = reporter(log)

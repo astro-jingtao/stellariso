@@ -165,16 +165,16 @@ class Isochrone:
 
         Parameters
         ----------
-        mass
+        mass : float
             The value of ``coordinate`` interpolated at — the initial mass.
-        fields
+        fields : str or (iterable of str) or None, optional
             The unified field(s) interpolated: a name, or an iterable of
             names; by default every field but the discrete stage fields.
-        coordinate
+        coordinate : str, optional
             The isochrone column ``mass`` is a value of; the initial mass.
-        method
+        method : str, optional
             The within-isochrone method: ``linear`` or ``pchip``.
-        record
+        record : bool, optional
             With ``True``, ``(values, record)`` is returned instead of the
             values alone.
         """

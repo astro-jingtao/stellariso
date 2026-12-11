@@ -31,7 +31,7 @@ def reporter(log: Callable[[str], None] | None) -> Callable[[str], None]:
 
     Parameters
     ----------
-    log
+    log : callable or None
         The callable itself, or :func:`discard` when the caller passed
         ``None`` and turned the reporting off.
     """
@@ -43,7 +43,7 @@ def is_off(log: Callable[[str], None] | None) -> bool:
 
     Parameters
     ----------
-    log
+    log : callable or None
         ``None``, or the :func:`discard` a ``log=None`` caller selected
         through :func:`reporter` — a child process's own progress then
         goes nowhere too.
@@ -100,22 +100,22 @@ class Progress:
 
     Parameters
     ----------
-    log
+    log : callable
         The callable each report line goes to.
-    verb
+    verb : str
         The first word of a report line (``"hashed"``, ``"verified"``).
-    noun
+    noun : str, optional
         What is counted (``"files"``, ``"objects"``); used when ``total``
         is given.
-    total
+    total : int or None, optional
         The number of items expected; ``None`` for a bytes-only stream.
-    total_bytes
+    total_bytes : int or None, optional
         The number of bytes expected, when known.
-    every
+    every : float or callable or None, optional
         Seconds between two reports: :data:`PROGRESS_EVERY` by default,
         read dynamically so tests can override it; a callable is asked
         each time.
-    clock
+    clock : callable, optional
         The clock read, :func:`time.monotonic` by default.
     """
 

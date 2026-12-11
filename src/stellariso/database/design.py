@@ -237,16 +237,16 @@ class FamilyAdapter:
 
         Parameters
         ----------
-        design
+        design : ProductDesign
             The product's design the judged part belongs to.
-        part
+        part : PartDesign
             The designed part judged.
-        directory
+        directory : pathlib.Path
             The product's directory on disk.
-        manifest
+        manifest : dict
             The product's manifest, carrying the recorded integrity
             quantities.
-        cache
+        cache : SignatureCache or None, optional
             The database's quick-signature cache, serving the
             file-derived answers — hashes, content facts — without
             re-reading unchanged files; ``None`` (the default) computes
@@ -269,20 +269,20 @@ class FamilyAdapter:
 
         Parameters
         ----------
-        design
+        design : ProductDesign
             The product's design the acquired part belongs to.
-        part
+        part : PartDesign
             The designed part acquired.
-        directory
+        directory : pathlib.Path
             The product's directory, where the part's file lands.
-        session
+        session : requests.Session or None, optional
             The HTTP session used as given; without one the family makes
             its own.
-        client
+        client : Any, optional
             The family's reusable fetch handle (:meth:`fetch_client`) — a
             form family's form client, made from ``session`` when not
             given; unused by a package family.
-        log
+        log : callable or None, optional
             Called with one line per report; ``None`` turns the reporting
             off.
         """

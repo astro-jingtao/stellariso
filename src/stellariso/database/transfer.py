@@ -396,14 +396,14 @@ def merge_database(
 
     Parameters
     ----------
-    source
+    source : str or pathlib.Path
         The local database, or partial copy, whose products are imported.
-    target
+    target : str or pathlib.Path
         The database the products land in; created when absent.
-    criteria
+    criteria : SelectionCriteria or None, optional
         The selection of source products imported; every located product
         when omitted.
-    log
+    log : callable or None, optional
         Called with one line per report; ``None`` turns the reporting
         off.
     """
@@ -523,17 +523,17 @@ def _collect_export_entries(
 
     Parameters
     ----------
-    root
+    root : pathlib.Path
         The database root the file paths are relative to.
-    report
+    report : DatabaseReport
         The scan report the selected products are taken from.
-    criteria
+    criteria : SelectionCriteria
         The selection of products exported.
-    checksums
+    checksums : str
         With ``"all"`` the files no MANIFEST records a sha for are hashed
         too, with progress reporting; otherwise their sha256 stays
         ``None``.
-    log
+    log : callable
         Called with one line per report.
     """
     raw_products, unrecorded_count, unrecorded_bytes = _gather_export_files(
@@ -599,20 +599,20 @@ def export_database(
 
     Parameters
     ----------
-    database
+    database : str or pathlib.Path
         The database exported.
-    criteria
+    criteria : SelectionCriteria or None, optional
         The selection of products exported; every located product when
         omitted.
-    name
+    name : str, optional
         The export's name — the directory under ``<db>/export/``, which
         must not exist yet.
-    checksums
+    checksums : str, optional
         ``"recorded"`` (the default) takes the shas from the MANIFESTs;
         ``"all"`` hashes the unrecorded files too (the extracted
         content), making the plan end-to-end verifiable at the cost of
         reading every selected byte.
-    log
+    log : callable or None, optional
         Called with one line per report; ``None`` turns the reporting
         off.
     """
@@ -743,11 +743,11 @@ def verify_transfer(
 
     Parameters
     ----------
-    database
+    database : str or pathlib.Path
         The database the plan's files are checked in.
-    plan_path
+    plan_path : str or pathlib.Path
         The export plan (``transfer.json``) checked against.
-    log
+    log : callable or None, optional
         Receives the progress reports; ``None`` turns the reporting off.
         The report carries every finding either way.
     """
@@ -807,13 +807,13 @@ def run_rsync(
 
     Parameters
     ----------
-    database
+    database : str or pathlib.Path
         The database root the export is sent from.
-    export_dir
+    export_dir : str or pathlib.Path
         The export plan's directory, holding ``files.rsync``.
-    destination
+    destination : str
         Where rsync sends the selection (any path rsync reaches).
-    log
+    log : callable or None, optional
         Called with one line per report; ``None`` turns the reporting
         off, the progress rsync prints included.
     """
