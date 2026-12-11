@@ -38,8 +38,8 @@ construct("mist/1.2", paths=… or database=…) ──► MistIso / PadovaIso /
   selected, never blended: `selection="exact"` requires an available
   grid point, `selection="nearest"` returns the nearest one and warns
   (`NearestGridPointWarning`). stellariso interpolates along mass inside
-  one isochrone only — no verified coordinate aligns a row of one
-  isochrone with a row of the next, so a blend could join different
+  one isochrone only: it holds no coordinate verified to align a row of
+  one isochrone with a row of the next, and a blend could join different
   evolutionary stages.
 - **R2 — No extrapolation within an isochrone.** A queried mass outside
   the tabulated range raises `UnsafeInterpolationError`.
