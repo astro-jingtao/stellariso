@@ -5,6 +5,7 @@ Notable changes, newest first. Format: skill-forge `templates/changelog.md`.
 ## 2026-12-11
 
 ### Added
+- `db_status.py --output PATH`: the full markdown report is written to a path of your choosing instead of the database root; nothing is written into the database, an existing file at the path is replaced, and `stdout` says `wrote PATH`. `--stdout` and `--output` exclude each other.
 - `--quiet` on every command-line tool (`build_database.py`, `fetch_parsec_isochrones.py`, `db_status.py`, and every subcommand of `db_transfer.py` and `db_backup.py`): the progress reporting is off, `stderr` carries errors alone, and the command still states its outcome on `stdout`. `build_database.py --dry-run --quiet` is refused: a dry run is all reporting.
 
 ### Changed

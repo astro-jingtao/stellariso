@@ -537,3 +537,48 @@ class TestScanProgress:
         captured = capsys.readouterr()
         assert captured.out == loud
         assert captured.err == ""
+
+
+def _without_timestamp(markdown: str) -> list[str]:
+    """The report's lines apart from its ``Generated:`` line."""
+    return [line for line in markdown.splitlines() if not line.startswith("Generated: ")]
+
+
+class TestCliOutput:
+    """``--output PATH``: the markdown report at a path of the user's
+    choosing, and nothing written into the database."""
+
+    @pytest.mark.parametrize("quiet", [False, True])
+    def test_output_writes_the_markdown_report_and_nothing_into_the_database(
+        self, db, tmp_path, capsys, quiet
+    ):
+        cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
+        _write_product(db, WEB.key, cell.label, _expected(cell))
+        assert status_main([str(db), "--families", "parsec", "--no-cache", "--stdout"]) == 0
+        markdown = capsys.readouterr().out
+        target = tmp_path / "notes" / "status.md"  # its directory does not exist yet
+        flags = [str(db), "--families", "parsec", "--no-cache", "--output", str(target)]
+        assert status_main([*flags, *(["--quiet"] if quiet else [])]) == 0
+        captured = capsys.readouterr()
+        # what --stdout prints, the generation timestamp aside
+        assert _without_timestamp(target.read_text(encoding="utf-8")) == _without_timestamp(
+            markdown
+        )
+        assert captured.out == f"wrote {target}\n"
+        assert ("scanning parsec:" in captured.err) == (not quiet)
+        assert not (db / "db_status.md").exists()
+        assert not (db / "db_status.json").exists()
+
+    def test_output_replaces_an_existing_file(self, db, tmp_path, capsys):
+        cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
+        _write_product(db, WEB.key, cell.label, _expected(cell))
+        target = tmp_path / "status.md"
+        target.write_text("a stale report\n", encoding="utf-8")
+        flags = [str(db), "--families", "parsec", "--no-cache", "--output", str(target)]
+        assert status_main([*flags, "--quiet"]) == 0
+        assert target.read_text(encoding="utf-8").startswith("# stellariso database status\n")
+
+    def test_stdout_and_output_exclude_each_other(self, db):
+        with pytest.raises(SystemExit) as exc:
+            status_main([str(db), "--stdout", "--output", "status.md"])
+        assert exc.value.code == 2

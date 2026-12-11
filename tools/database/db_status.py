@@ -10,11 +10,13 @@ data is never deleted or refetched by this tool.
 
     python tools/database/db_status.py C:/Users/me/stellariso-database
 
-Writes ``db_status.md`` and ``db_status.json`` next to the database's
-inventory and prints the console digest on stdout; the scan's progress
-goes to stderr. ``--stdout`` prints the full markdown instead of writing
-files, so a file or a pipe receives markdown alone; ``--quiet`` turns the
-progress off. (The former per-family
+The report goes to one of three places. By default ``db_status.md`` and
+``db_status.json`` are written next to the database's inventory and the
+console digest is printed on stdout. ``--stdout`` prints the full
+markdown instead, so a file or a pipe receives markdown alone.
+``--output PATH`` writes the full markdown to a path of your choosing
+instead of the database root, and nothing into the database. The scan's
+progress goes to stderr; ``--quiet`` turns it off. (The former per-family
 ``blueprint_status.*`` reports are superseded by this one; any old
 files at the database root are left in place.)
 """
@@ -35,16 +37,32 @@ from stellariso.database.scan import (
 from stellariso.progress import say, say_err
 
 
+def _write(path: Path, text: str) -> None:
+    """Write ``text`` to ``path`` with LF line ends, creating its parent."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as _f:
+        _f.write(text)
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point: scan the database and print the two-state report."""
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("database", type=Path, help="database root")
-    parser.add_argument(
+    destination = parser.add_mutually_exclusive_group()
+    destination.add_argument(
         "--stdout",
         action="store_true",
         help="print the full markdown report instead of writing files",
+    )
+    destination.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help="write the full markdown report to this path instead of the database "
+        "root (an existing file is replaced; no db_status.json is written)",
     )
     parser.add_argument(
         "--families",
@@ -76,15 +94,17 @@ def main(argv: list[str] | None = None) -> int:
         cache=not args.no_cache,
         log=None if args.quiet else say_err,
     )
+    markdown = render_markdown(report)
     if args.stdout:
-        print(render_markdown(report), end="")
+        print(markdown, end="")
+    elif args.output is not None:
+        _write(args.output, markdown)
+        say(f"wrote {args.output}")
     else:
         markdown_path = args.database / "db_status.md"
-        with open(markdown_path, "w", encoding="utf-8", newline="\n") as _f:
-            _f.write(render_markdown(report))
+        _write(markdown_path, markdown)
         json_path = args.database / "db_status.json"
-        with open(json_path, "w", encoding="utf-8", newline="\n") as _f:
-            _f.write(json.dumps(report_json(report), indent=2, ensure_ascii=True) + "\n")
+        _write(json_path, json.dumps(report_json(report), indent=2, ensure_ascii=True) + "\n")
         say(render_summary(report))
         say(f"wrote {markdown_path} and {json_path}")
     return 0
