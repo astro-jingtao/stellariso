@@ -70,7 +70,7 @@ from typing import IO
 from stellariso._version import __version__
 from stellariso.database.manifest import utc_now_iso
 from stellariso.database.signature_cache import SIGNATURE_CACHE_NAME, SignatureCache, active_cache
-from stellariso.exceptions import DataIntegrityError
+from stellariso.exceptions import DataIntegrityError, RsyncError
 from stellariso.integrity import sha256_file
 import stellariso.progress as progress_mod
 from stellariso.progress import Progress, child_stdout, reporter, say
@@ -119,7 +119,7 @@ def _run(command: list[str], *, log: Callable[[str], None]) -> subprocess.Comple
     try:
         return subprocess.run(command, check=True, capture_output=True, text=True)
     except subprocess.CalledProcessError as exc:
-        raise RuntimeError(f"rsync failed ({exc.returncode}): {exc.stderr.strip()}") from exc
+        raise RsyncError(f"rsync failed ({exc.returncode}): {exc.stderr.strip()}") from exc
 
 
 def _destination(destination: str) -> str:
@@ -241,7 +241,7 @@ def remote_versions(destination: str, *, log: Callable[[str], None] | None = say
         if result.returncode == 23 and "No such file or directory" in result.stderr:
             return []  # a repository without a versions/ yet
         # anything else (a dropped connection, permissions) is not "no versions"
-        raise RuntimeError(
+        raise RsyncError(
             f"rsync could not list {dest}versions/ (exit {result.returncode}): "
             f"{result.stderr.strip()}"
         )
@@ -698,7 +698,7 @@ def _run_verify_rsync(
     stderr_thread.join()
     rc = proc.wait()
     if rc != 0:
-        raise RuntimeError(f"rsync failed ({rc}): {''.join(stderr_chunks).strip()}")
+        raise RsyncError(f"rsync failed ({rc}): {''.join(stderr_chunks).strip()}")
     log(f"verified {len(size_of)} objects by {mode} in {tracker.elapsed} s")
     return tracker.mismatches
 
@@ -759,7 +759,7 @@ def _object_rsync(
         return []
     result = subprocess.run(command, check=False, capture_output=True, text=True)
     if result.returncode != 0:
-        raise RuntimeError(f"rsync failed ({result.returncode}): {result.stderr.strip()}")
+        raise RsyncError(f"rsync failed ({result.returncode}): {result.stderr.strip()}")
     return [line for line in result.stdout.splitlines() if line[:1] in "<>" and line[1:2] == "f"]
 
 
@@ -1229,7 +1229,7 @@ def _pull(
         errors="replace",
     )
     if result.returncode not in (0, 23):
-        raise RuntimeError(f"rsync failed ({result.returncode}): {result.stderr.strip()}")
+        raise RsyncError(f"rsync failed ({result.returncode}): {result.stderr.strip()}")
     log(f"pull finished in {int(time.monotonic() - started)} s")
 
 

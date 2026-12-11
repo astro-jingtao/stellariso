@@ -34,7 +34,7 @@ from stellariso.database.backup import (
     verify_backup,
 )
 from stellariso.database.signature_cache import SIGNATURE_CACHE_NAME, SignatureCache
-from stellariso.exceptions import DataIntegrityError
+from stellariso.exceptions import DataIntegrityError, RsyncError, StellarIsoError
 from stellariso.integrity import sha256_file
 from stellariso.progress import Progress
 
@@ -567,12 +567,12 @@ class TestPushAndVerify:
             return real_run(command, **kwargs)
 
         monkeypatch.setattr("stellariso.database.backup.subprocess.run", run)
-        with pytest.raises(RuntimeError, match="exit 255"):
+        with pytest.raises(RsyncError, match=r"rsync could not list .* \(exit 255\)"):
             remote_versions(repository, log=None)
 
     def test_a_failed_rsync_names_its_reason(self, repository, tmp_path, monkeypatch):
         _failing_rsync(tmp_path, monkeypatch, _DISK_FULL)
-        with pytest.raises(RuntimeError, match="No space left on device") as caught:
+        with pytest.raises(RsyncError, match="No space left on device") as caught:
             remote_manifests(repository, [1], log=None)
         assert str(caught.value) == f"rsync failed (23): {_DISK_FULL}"
         assert isinstance(caught.value.__cause__, subprocess.CalledProcessError)
@@ -1035,6 +1035,25 @@ class TestTool:
         assert lines[-1] == f"error: rsync failed (23): {_DISK_FULL}"
         assert _object_count(repository) == 5
         assert remote_versions(repository, log=None) == []
+
+    def test_only_an_rsync_failure_is_printed_as_an_error_line(
+        self, database, repository, tmp_path, monkeypatch, capsys
+    ):
+        """A failed rsync is the tool's own failure and prints as one error
+        line; a ``RuntimeError`` from anywhere else is not swallowed."""
+        assert issubclass(RsyncError, StellarIsoError)
+        _failing_rsync(tmp_path, monkeypatch, _DISK_FULL, when="manifests.txt")
+        create_backup(database, log=None)
+        assert main(["push", str(database), "--destination", repository]) == 2
+        lines = capsys.readouterr().err.splitlines()
+        assert lines[-1] == f"error: rsync failed (23): {_DISK_FULL}"
+
+        def boom(*args, **kwargs):
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr("tools.database.db_backup.push_backup", boom)
+        with pytest.raises(RuntimeError, match="boom"):
+            main(["push", str(database), "--destination", repository])
 
     def test_the_log_keeps_its_place_beside_rsyncs_output_in_a_redirect(
         self, database, repository, tmp_path, monkeypatch

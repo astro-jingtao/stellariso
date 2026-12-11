@@ -56,7 +56,7 @@ from stellariso.database.backup import (
     restore_backup,
     verify_backup,
 )
-from stellariso.exceptions import DataIntegrityError
+from stellariso.exceptions import DataIntegrityError, RsyncError
 from stellariso.progress import say, say_err
 
 
@@ -248,7 +248,7 @@ def main(argv: list[str] | None = None) -> int:
         FileExistsError,
         FileNotFoundError,
         DataIntegrityError,
-        RuntimeError,
+        RsyncError,
     ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
