@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+import subprocess
 import sys
 import time
 
 __all__ = [
     "PROGRESS_EVERY",
     "Progress",
+    "child_stdout",
     "discard",
     "is_off",
     "reporter",
@@ -50,14 +52,42 @@ def is_off(log: Callable[[str], None] | None) -> bool:
 
 
 def say(line: str) -> None:
-    """Default log: flush each line at once so redirected logs stay live
-    and keep their order beside child-process output."""
+    """A line on standard output, written out at once: the library's
+    default log — redirected logs stay live and keep their order beside
+    child-process output — and the form the command-line tools use for a
+    line of a command's result."""
     print(line, flush=True)
 
 
 def say_err(line: str) -> None:
-    """Stderr counterpart of :func:`say`, for CLIs whose stdout is data."""
+    """The log of the command-line tools: :func:`say` on standard error,
+    so stdout stays free for the command's result; a child process's own
+    progress follows it (:func:`child_stdout`)."""
     print(line, file=sys.stderr, flush=True)
+
+
+def child_stdout(log: Callable[[str], None] | None) -> int | None:
+    """Where a child process's own progress goes.
+
+    rsync prints the progress of its ``--progress`` on its standard
+    output, so a run on the library's behalf sends that output where its
+    reporting goes: nowhere when the reporting is off, standard error
+    beside :func:`say_err`, and the inherited standard output for every
+    other log.
+
+    Parameters
+    ----------
+    log : callable or None
+        The log the operation reports through.
+    """
+    if is_off(log):
+        return subprocess.DEVNULL
+    if log is not say_err:
+        return None
+    try:
+        return sys.stderr.fileno()
+    except (AttributeError, OSError, ValueError):
+        return 2  # a replaced sys.stderr without a descriptor: the process's own
 
 
 class Progress:

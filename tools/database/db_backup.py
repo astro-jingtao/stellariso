@@ -31,6 +31,12 @@ Subcommands:
   hashing every object against its name first and reporting its progress
   throughout; nothing of the database is needed, and the restored tree
   keeps the version's manifest under ``backup/``.
+
+Every command reports its progress and narration on stderr, rsync's own
+progress included; stdout carries what a command states as its result:
+the version summary of ``backup`` and ``create``, the listing of ``list``,
+the findings of ``verify`` — each line written out at once, so the two
+streams keep their order when they are redirected into one.
 """
 
 from __future__ import annotations
@@ -48,7 +54,7 @@ from stellariso.database.backup import (
     verify_backup,
 )
 from stellariso.exceptions import DataIntegrityError
-from stellariso.progress import say
+from stellariso.progress import say, say_err
 
 
 def _cmd_backup(args: argparse.Namespace) -> int:
@@ -57,10 +63,11 @@ def _cmd_backup(args: argparse.Namespace) -> int:
         destination=args.destination,
         dry_run=args.dry_run,
         cache=not args.no_cache,
+        log=say_err,
     )
     say(("planned " if args.dry_run else "") + version.summary())
     if args.destination is not None and not args.dry_run:
-        report = push_backup(args.database, args.destination, version=version.number)
+        report = push_backup(args.database, args.destination, version=version.number, log=say_err)
         return 0 if not report.unrestorable else 1
     return 0
 
@@ -71,13 +78,14 @@ def _cmd_create(args: argparse.Namespace) -> int:
         destination=args.destination,
         dry_run=args.dry_run,
         cache=not args.no_cache,
+        log=say_err,
     )
     say(("planned " if args.dry_run else "") + version.summary())
     return 0
 
 
 def _cmd_push(args: argparse.Namespace) -> int:
-    report = push_backup(args.database, args.destination, version=args.version)
+    report = push_backup(args.database, args.destination, version=args.version, log=say_err)
     return 0 if not report.unrestorable else 1
 
 
@@ -85,27 +93,37 @@ def _cmd_list(args: argparse.Namespace) -> int:
     if args.database is None and args.destination is None:
         print("error: give a database and/or --destination", file=sys.stderr)
         return 2
-    print(list_backups(args.database, args.destination))
+    say(list_backups(args.database, args.destination, log=say_err))
     return 0
 
 
 def _cmd_verify(args: argparse.Namespace) -> int:
     report = verify_backup(
-        args.database, args.destination, version=args.version, checksum=args.checksum
+        args.database,
+        args.destination,
+        version=args.version,
+        checksum=args.checksum,
+        log=say_err,
     )
     for name in report.missing:
-        print(f"  missing: {name}")
+        say(f"  missing: {name}")
     for name in report.size_mismatches:
-        print(f"  size mismatch: {name}")
+        say(f"  size mismatch: {name}")
     for name in report.checksum_mismatches:
-        print(f"  checksum mismatch: {name}")
+        say(f"  checksum mismatch: {name}")
     for path in report.changed_locally:
-        print(f"  not judgeable, changed locally since the version was recorded: {path}")
+        say(f"  not judgeable, changed locally since the version was recorded: {path}")
     return 0 if report.ok else 1
 
 
 def _cmd_restore(args: argparse.Namespace) -> int:
-    restore_backup(args.destination, args.target, version=args.version, keep_cache=args.keep_cache)
+    restore_backup(
+        args.destination,
+        args.target,
+        version=args.version,
+        keep_cache=args.keep_cache,
+        log=say_err,
+    )
     return 0
 
 

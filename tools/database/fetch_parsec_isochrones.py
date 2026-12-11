@@ -16,6 +16,11 @@ COLIBRI S_LMC_08_web, UBVRIJHK YBC Vega magnitudes, isochrone tables):
         --isoc_isagelog 1 --isoc_lagelow 9.0 --isoc_lageupp 10.0 --isoc_dlage 0.5 \
         --isoc_ismetlog 1 --isoc_metlow -1 --isoc_metupp 0 --isoc_dmet 1 \
         [--out my_isos.dat]
+
+The job's narration goes to stderr; stdout carries what the run
+produced — the row count and checksum, and the files written — each line
+written out at once, so the two streams keep their order when they are
+redirected into one.
 """
 
 from __future__ import annotations
@@ -30,7 +35,7 @@ from stellariso.models.parsec.cmd_form import (
     CmdFieldSet,
     CmdFormClient,
 )
-from stellariso.progress import say
+from stellariso.progress import say, say_err
 
 #: fields a CLI flag may override (everything the form defines, plus the
 #: optional gzip checkbox)
@@ -61,10 +66,10 @@ def main(argv: list[str] | None = None) -> int:
     fields = CmdFieldSet.from_overrides(**overrides)
 
     client = CmdFormClient()
-    say("submitting CMD form job...")
+    say_err("submitting CMD form job...")
     job = client.submit(fields)
-    say(f"job submitted {job.submitted_at}, completed {job.completed_at}")
-    say(f"output: {job.output_url} (server keeps it {job.retention_note})")
+    say_err(f"job submitted {job.submitted_at}, completed {job.completed_at}")
+    say_err(f"output: {job.output_url} (server keeps it {job.retention_note})")
     out = client.fetch_output(job)
     say(f"{out.n_data_rows} data rows, sha256 {out.sha256}")
 

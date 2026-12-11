@@ -52,7 +52,7 @@ from stellariso.database.scan import DatabaseReport, ProductScan, scan_database
 from stellariso.database.signature_cache import SignatureCache
 from stellariso.exceptions import ManifestError
 from stellariso.integrity import sha256_file
-from stellariso.progress import Progress, is_off, reporter, say
+from stellariso.progress import Progress, child_stdout, reporter, say
 
 __all__ = [
     "ExportResult",
@@ -833,9 +833,8 @@ def run_rsync(
         destination,
     ]
     log = reporter(log)
-    # rsync's own --progress (stdout) is reporting too: nowhere when off
-    stdout = subprocess.DEVNULL if is_off(log) else None
+    # rsync's own --progress output is reporting too
     log(" ".join(command))
     started = time.monotonic()
-    subprocess.run(command, check=True, stdout=stdout)
+    subprocess.run(command, check=True, stdout=child_stdout(log))
     log(f"rsync finished in {int(time.monotonic() - started)} s")

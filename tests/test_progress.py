@@ -3,14 +3,24 @@ download progress, and archive extraction progress."""
 
 from __future__ import annotations
 
-from io import BytesIO
+from io import BytesIO, StringIO
 from pathlib import Path
+import subprocess
+import sys
 import tarfile
 import zipfile
 
 from stellariso.database.core import _safe_extract
 from stellariso.integrity import download_file, sha256_bytes, sha256_file
-from stellariso.progress import Progress, discard, is_off, reporter, say
+from stellariso.progress import (
+    Progress,
+    child_stdout,
+    discard,
+    is_off,
+    reporter,
+    say,
+    say_err,
+)
 
 
 class _FakeStreamResponse:
@@ -147,6 +157,28 @@ class TestOffSwitch:
         assert (progress.count, progress.size) == (2, 200)
         captured = capsys.readouterr()
         assert (captured.out, captured.err) == ("", "")
+
+
+class TestChildStdout:
+    """A child process's own progress follows the reporting: nowhere when
+    it is off, standard error beside ``say_err``, the inherited standard
+    output for any other log."""
+
+    def test_off_means_nowhere_and_any_other_log_inherits(self):
+        assert child_stdout(None) == subprocess.DEVNULL
+        assert child_stdout(discard) == subprocess.DEVNULL
+        assert child_stdout(say) is None
+        assert child_stdout(lambda _: None) is None
+
+    def test_say_err_sends_the_child_to_standard_error(self, monkeypatch):
+        stream = StringIO()
+        stream.fileno = lambda: 5  # type: ignore[method-assign]
+        monkeypatch.setattr(sys, "stderr", stream)
+        assert child_stdout(say_err) == 5
+
+    def test_a_standard_error_without_a_descriptor_gives_the_process_own(self, monkeypatch):
+        monkeypatch.setattr(sys, "stderr", StringIO())  # fileno is not supported
+        assert child_stdout(say_err) == 2
 
 
 class TestSha256Callback:

@@ -21,6 +21,12 @@ Subcommands:
 - ``migrate-manifests <db> [--apply]`` — rewrite every product MANIFEST
   to clean schema stellariso-manifest/2 (dry run by default; refused
   manifests are reported, never forced).
+
+Every subcommand reports its progress and narration on stderr, the
+progress of an rsync it runs included; stdout carries what it states as
+its result: the assembled command, a summary, the findings, the path of
+what it wrote — each line written out at once, so the two streams keep
+their order when they are redirected into one.
 """
 
 from __future__ import annotations
@@ -39,7 +45,7 @@ from stellariso.database.transfer import (
     run_rsync,
     verify_transfer,
 )
-from stellariso.progress import say
+from stellariso.progress import say, say_err
 
 
 def _parse_axis_values(text: str) -> str | tuple[str, ...]:
@@ -113,11 +119,13 @@ def _add_selection_flags(parser: argparse.ArgumentParser, states_default: tuple[
 def _cmd_export(args: argparse.Namespace) -> int:
     criteria = _parse_criteria(args, default_states=("complete",))
     try:
-        result = export_database(args.database, criteria, name=args.name, checksums=args.checksums)
+        result = export_database(
+            args.database, criteria, name=args.name, checksums=args.checksums, log=say_err
+        )
     except (FileExistsError, NotADirectoryError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    print(
+    say(
         f"wrote {result.outdir / 'transfer.json'} "
         f"({result.products} products, "
         f"{result.plan['totals']['files']} files, "
@@ -134,7 +142,7 @@ def _cmd_rsync(args: argparse.Namespace) -> int:
     say(rsync_command(args.database, export_dir, args.destination))
     if args.exec:
         try:
-            run_rsync(args.database, export_dir, args.destination)
+            run_rsync(args.database, export_dir, args.destination, log=say_err)
         except FileNotFoundError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 3
@@ -144,33 +152,33 @@ def _cmd_rsync(args: argparse.Namespace) -> int:
 def _cmd_merge(args: argparse.Namespace) -> int:
     criteria = _parse_criteria(args, default_states=("complete", "incomplete"))
     try:
-        report = merge_database(args.source, args.target, criteria)
+        report = merge_database(args.source, args.target, criteria, log=say_err)
     except (NotADirectoryError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    print(report.summary())
+    say(report.summary())
     return 0 if not report.conflicts else 1
 
 
 def _cmd_verify(args: argparse.Namespace) -> int:
     try:
-        report = verify_transfer(args.database, args.plan)
+        report = verify_transfer(args.database, args.plan, log=say_err)
     except (NotADirectoryError, FileNotFoundError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    print(report.summary())
+    say(report.summary())
     for rel in report.missing:
-        print(f"  missing: {rel}")
+        say(f"  missing: {rel}")
     for rel in report.size_mismatches:
-        print(f"  size mismatch: {rel}")
+        say(f"  size mismatch: {rel}")
     for rel in report.sha_mismatches:
-        print(f"  sha mismatch: {rel}")
+        say(f"  sha mismatch: {rel}")
     return 0 if report.ok else 1
 
 
 def _cmd_refresh(args: argparse.Namespace) -> int:
     try:
-        refresh_database(args.database)
+        refresh_database(args.database, log=say_err)
     except NotADirectoryError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -181,18 +189,18 @@ def _cmd_migrate_manifests(args: argparse.Namespace) -> int:
     if not args.database.is_dir():
         print(f"error: {args.database} is not a database directory", file=sys.stderr)
         return 2
-    report = upgrade_manifests(args.database, dry_run=not args.apply, log=say)
+    report = upgrade_manifests(args.database, dry_run=not args.apply, log=say_err)
     mode = "applied" if args.apply else "dry run (nothing written; pass --apply)"
-    print(
+    say(
         f"{mode}: {len(report.upgraded)} manifest(s) "
         f"{'' if args.apply else 'would be '}upgraded to v2, "
         f"{len(report.already_current)} already current, "
         f"{len(report.failed)} refused"
     )
     if report.failed:
-        print("refused (left untouched, still readable through the bridge):")
+        say("refused (left untouched, still readable through the bridge):")
         for failure in report.failed:
-            print(f"  {failure.directory}: {'; '.join(failure.reasons)}")
+            say(f"  {failure.directory}: {'; '.join(failure.reasons)}")
         return 1
     return 0
 

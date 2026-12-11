@@ -508,14 +508,20 @@ class TestScanProgress:
         assert "scanned parsec: 1 product(s) in " in captured.err
 
     @pytest.mark.parametrize("tty", [True, False])
-    def test_cli_without_stdout_logs_the_progress_on_stdout(self, db, capsys, monkeypatch, tty):
-        """Writing the files (the default): the progress and the digest
-        share stdout, a terminal or not."""
+    def test_cli_default_mode_prints_the_digest_on_stdout_and_the_progress_on_stderr(
+        self, db, capsys, monkeypatch, tty
+    ):
+        """Writing the files (the default): the digest and the line naming
+        the files written are on stdout, the scan's progress on stderr —
+        whether stdout is a terminal or not."""
         monkeypatch.setattr(sys, "stdout", _StdoutAs(sys.stdout, tty=tty))
         cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
         _write_product(db, WEB.key, cell.label, _expected(cell))
         assert status_main([str(db), "--families", "parsec", "--no-cache"]) == 0
         captured = capsys.readouterr()
-        assert "scanning parsec:" in captured.out
+        assert captured.out.startswith("database: ")
+        assert captured.out.endswith(f"wrote {db / 'db_status.md'} and {db / 'db_status.json'}\n")
+        assert "scanning parsec:" not in captured.out
+        assert "scanning parsec:" in captured.err
+        assert "scanned parsec: 1 product(s) in " in captured.err
         assert (db / "db_status.md").is_file()
-        assert captured.err == ""

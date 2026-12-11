@@ -11,10 +11,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 
 import pytest
+from tools.database.db_transfer import main as transfer_main
 
 from stellariso.database.design import SelectionCriteria
 from stellariso.database.inventory import refresh_database
@@ -467,3 +469,101 @@ class TestTransferProgress:
         refresh_database(target, log=None)
         assert (target / "db_status.md").is_file()
         assert capsys.readouterr().out == ""
+
+
+@pytest.mark.skipif(shutil.which("rsync") is None, reason="rsync is not on PATH")
+class TestTool:
+    """Through the command-line tool every reported line is on stderr —
+    the output of an rsync it runs included — and stdout carries what a
+    subcommand states as its result."""
+
+    def test_export_names_what_it_wrote_on_stdout(self, tmp_path, capsys):
+        db = tmp_path / "db"
+        _product(db, _cell(0.0))
+        assert transfer_main(["export", str(db), "--name", "send", "--checksums", "all"]) == 0
+        captured = capsys.readouterr()
+        plan = db / "export" / "send" / "transfer.json"
+        assert captured.out.startswith(f"wrote {plan} (1 products, ")
+        assert "scanning parsec:" in captured.err
+        assert "exported 1 product(s)" in captured.err
+
+    def test_an_error_is_stated_on_stderr_alone(self, tmp_path, capsys):
+        db = tmp_path / "db"
+        _product(db, _cell(0.0))
+        assert transfer_main(["export", str(db), "--name", "twice"]) == 0
+        capsys.readouterr()
+        assert transfer_main(["export", str(db), "--name", "twice"]) == 2
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        # the scan's narration comes first: the error is the last line of stderr
+        error = captured.err.splitlines()[-1]
+        assert error.startswith(f"error: {db / 'export' / 'twice'} already exists")
+
+    def test_rsync_prints_the_assembled_command_on_stdout(self, tmp_path, capsys):
+        db = tmp_path / "db"
+        _product(db, _cell(0.0))
+        export_database(db, name="send", log=None)
+        command = ["rsync", str(db), "--name", "send", "--destination", "host:/db/"]
+        assert transfer_main(command) == 0
+        captured = capsys.readouterr()
+        assert captured.out == rsync_command(db, db / "export" / "send", "host:/db/") + "\n"
+        assert captured.err == ""
+
+    def test_rsync_exec_keeps_stdout_to_the_command_and_reports_on_stderr(
+        self, tmp_path, monkeypatch, capfd
+    ):
+        db = tmp_path / "db"
+        _product(db, _cell(0.0))
+        export_database(db, name="send", log=None)
+        # an rsync that marks its own standard output after every run
+        wrapper = tmp_path / "bin" / "rsync"
+        wrapper.parent.mkdir()
+        wrapper.write_text(
+            f'#!/bin/sh\n{shutil.which("rsync")} "$@"\necho "rsync has run"\n', encoding="utf-8"
+        )
+        wrapper.chmod(0o755)
+        monkeypatch.setenv("PATH", f"{wrapper.parent}{os.pathsep}{os.environ['PATH']}")
+        receiver = tmp_path / "receiver"
+        receiver.mkdir()
+        command = ["rsync", str(db), "--name", "send", "--destination", f"{receiver}/"]
+        assert transfer_main([*command, "--exec"]) == 0
+        captured = capfd.readouterr()
+        expected = rsync_command(db, db / "export" / "send", f"{receiver}/") + "\n"
+        assert captured.out == expected
+        assert "rsync -ar --progress" in captured.err  # the command, as logged
+        assert "rsync has run" in captured.err  # the child's standard output
+        assert "rsync finished in " in captured.err
+
+    def test_merge_and_verify_state_their_summaries_on_stdout(self, tmp_path, capsys):
+        source, target = tmp_path / "src", tmp_path / "dst"
+        _product(source, _cell(0.0))
+        assert transfer_main(["merge", str(source), str(target)]) == 0
+        captured = capsys.readouterr()
+        summary = f"merge {source} -> {target}: 1 product(s) merged whole, "
+        assert captured.out.startswith(summary)
+        assert "merging 1 product(s) from" in captured.err
+        export_database(target, name="v", log=None)
+        plan = target / "export" / "v" / "transfer.json"
+        assert transfer_main(["verify", str(target), "--plan", str(plan)]) == 0
+        captured = capsys.readouterr()
+        assert captured.out.startswith(f"verify {target} against {plan}: OK — ")
+        assert captured.out.count("\n") == 1  # no finding beside the summary
+        assert "verifying " in captured.err
+
+    def test_refresh_reports_on_stderr_and_migrate_manifests_counts_on_stdout(
+        self, tmp_path, capsys
+    ):
+        db = tmp_path / "db"
+        _product(db, _cell(0.0))
+        assert transfer_main(["refresh", str(db)]) == 0
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        refreshed = "refreshed database.json, README.md, unified-parameters.md, db_status.*"
+        assert refreshed in captured.err
+        assert transfer_main(["migrate-manifests", str(db)]) == 0
+        captured = capsys.readouterr()
+        assert captured.out == (
+            "dry run (nothing written; pass --apply): 0 manifest(s) would be upgraded to v2, "
+            "1 already current, 0 refused\n"
+        )
+        assert captured.err == ""

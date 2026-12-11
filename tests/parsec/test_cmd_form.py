@@ -8,10 +8,13 @@ tests/test_network.py; everything here runs against captured fixtures
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
+from types import SimpleNamespace
 import warnings as _w
 
 import pytest
+from tools.database import fetch_parsec_isochrones as fetch_tool
 from tools.database.fetch_parsec_isochrones import main as fetch_main
 
 from stellariso.exceptions import CmdFormError
@@ -367,3 +370,42 @@ class TestFetchTool:
         shown = capsys.readouterr().out
         for name in (*DEFAULT_FIELDS, "output_gzip"):
             assert f"--{name} " in shown
+
+    def test_narration_on_stderr_and_the_result_on_stdout(self, tmp_path, monkeypatch, capsys):
+        class _Client:
+            """Answers from the captured table; no network."""
+
+            def submit(self, fields):
+                return SimpleNamespace(
+                    submitted_at="2026-10-16T00:00:00Z",
+                    completed_at="2026-10-16T00:00:08Z",
+                    output_url="https://stev.oapd.inaf.it/tmp/output1.dat",
+                    retention_note="2 h",
+                )
+
+            def fetch_output(self, job):
+                return SimpleNamespace(
+                    filename="output1.dat",
+                    content=TABLE,
+                    sha256=hashlib.sha256(TABLE).hexdigest(),
+                    n_data_rows=3,
+                    record=lambda: {"request_fields": {}},
+                )
+
+        monkeypatch.setattr(fetch_tool, "CmdFormClient", _Client)
+        target = tmp_path / "isos" / "table.dat"
+        assert fetch_main(["--isoc_isagelog", "1", "--out", str(target)]) == 0
+        captured = capsys.readouterr()
+        assert captured.err.splitlines() == [
+            "submitting CMD form job...",
+            "job submitted 2026-10-16T00:00:00Z, completed 2026-10-16T00:00:08Z",
+            "output: https://stev.oapd.inaf.it/tmp/output1.dat (server keeps it 2 h)",
+        ]
+        digest = hashlib.sha256(TABLE).hexdigest()
+        record = target.with_name("table.dat.record.json")
+        assert captured.out.splitlines() == [
+            f"3 data rows, sha256 {digest}",
+            f"wrote {target} and {record}",
+        ]
+        assert target.read_bytes() == TABLE
+        assert json.loads(record.read_text(encoding="utf-8")) == {"request_fields": {}}

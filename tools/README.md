@@ -25,7 +25,9 @@ declarative sources:
 ## database/
 
 Build, inspect, and move local databases (CLI forms of the
-`stellariso.database` machinery):
+`stellariso.database` machinery). The tools report progress and narration
+on stderr and keep stdout for each command's result (the rule in full:
+`docs/database.md`, Output streams of the command-line tools):
 
 - `build_database.py` — build or complete a database for any selection
   of families: download the declared packages (MIST, Padova) and submit

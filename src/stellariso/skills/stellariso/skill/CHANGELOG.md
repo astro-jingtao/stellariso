@@ -2,6 +2,14 @@
 
 Notable changes, newest first. Format: skill-forge `templates/changelog.md`.
 
+## 2026-12-11
+
+### Changed
+- Every command-line tool reports its progress and narration on `stderr`, on a terminal too, and keeps `stdout` for the command's result; the progress rsync itself prints for a push, a restore and the export transport follows the reporting. Before, only `db_status.py --stdout` kept its progress off `stdout`.
+
+### Fixed
+- `fetch_parsec_isochrones.py` starts. Every invocation ended in `KeyError: 'output_gzip'` while the tool built its flags; `--output_gzip` has its help line.
+
 ## 2026-12-10
 
 ### Changed

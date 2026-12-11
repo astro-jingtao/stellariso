@@ -780,9 +780,9 @@ class TestRestore:
         create_backup(database, log=None)
         expected = _backed_up(database)
         assert main(["push", str(database), "--destination", repository]) == 1
-        out = capsys.readouterr().out
-        assert "NOTICE version 1 is kept locally" in out
-        assert "was not sent" in out
+        captured = capsys.readouterr()
+        assert "NOTICE version 1 is kept locally" in captured.err
+        assert "was not sent" in captured.err
         assert remote_versions(repository, log=None) == [2]
         assert local_versions(database) == [1, 2]  # kept locally, published never
         assert remote_manifests(repository, [], log=None) == {}
@@ -1018,8 +1018,7 @@ class TestTool:
         target = tmp_path / "restored"
         assert main(["restore", "--destination", repository, "--target", str(target)]) == 0
         assert _restored(target) == _backed_up(database)
-        out = capsys.readouterr().out
-        assert "restored version 1" in out
+        assert "restored version 1" in capsys.readouterr().err  # the restore's last report
         assert main(["list", str(database), "--destination", repository]) == 0
         assert "1 version(s)" in capsys.readouterr().out
 
@@ -1031,17 +1030,20 @@ class TestTool:
         _failing_rsync(tmp_path, monkeypatch, _DISK_FULL, when="manifests.txt")
         create_backup(database, log=None)
         assert main(["push", str(database), "--destination", repository]) == 2
-        assert capsys.readouterr().err == f"error: rsync failed (23): {_DISK_FULL}\n"
+        # the narration comes first: the error is the last line of stderr
+        lines = capsys.readouterr().err.splitlines()
+        assert lines[-1] == f"error: rsync failed (23): {_DISK_FULL}"
         assert _object_count(repository) == 5
         assert remote_versions(repository, log=None) == []
 
     def test_the_log_keeps_its_place_beside_rsyncs_output_in_a_redirect(
         self, database, repository, tmp_path, monkeypatch
     ):
-        """Run with its output redirected to a file or a pipe, the restore's
-        own lines interleave in order with what rsync prints: every line
-        is written out before the next command starts; none waits in
-        Python's output buffer until the end."""
+        """Run with stderr redirected to a file or a pipe, the restore's
+        own lines interleave in order with what rsync prints — both are
+        on stderr: every line is written out before the next command
+        starts; none waits in Python's output buffer until the end. stdout
+        stays empty."""
         create_backup(database, log=None)
         push_backup(database, repository, log=None)
         # an rsync that says when it has run
@@ -1070,7 +1072,8 @@ class TestTool:
             errors="replace",
         )
         assert result.returncode == 0, result.stderr
-        lines = [line for line in result.stdout.replace("\r", "\n").splitlines() if line.strip()]
+        assert result.stdout == ""
+        lines = [line for line in result.stderr.replace("\r", "\n").splitlines() if line.strip()]
         tags = {"pulling ": "pulling", "pull finished": "pull done", "rsync has run": "rsync"}
         marks = [tag for line in lines for prefix, tag in tags.items() if line.startswith(prefix)]
         assert marks == ["pulling", "rsync", "pull done"]
@@ -1089,15 +1092,17 @@ class TestTool:
         wrapper.chmod(0o755)
         monkeypatch.setenv("PATH", f"{wrapper.parent}{os.pathsep}{os.environ['PATH']}")
         script = Path(main.__code__.co_filename)
+        # both streams into one pipe, as a `> log 2>&1` redirect merges them
         result = subprocess.run(
             [sys.executable, str(script), "backup", str(database), "--destination", repository],
             check=False,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
             text=True,
             encoding="utf-8",
             errors="replace",
         )
-        assert result.returncode == 0, result.stderr
+        assert result.returncode == 0, result.stdout
         lines = [line for line in result.stdout.replace("\r", "\n").splitlines() if line.strip()]
         tags = {
             "version 1 of ": "summary",
@@ -1106,4 +1111,72 @@ class TestTool:
             "push finished": "push done",
         }
         marks = [tag for line in lines for prefix, tag in tags.items() if line.startswith(prefix)]
+        # the version summary on stdout keeps its place before the narration
+        # and rsync's own lines, which the tool reports on stderr
         assert marks == ["summary", "pushing", "rsync", "push done"]
+
+
+class TestStreams:
+    """Through the tool every reported line is on stderr — the progress
+    rsync prints included — and stdout carries what a command states as
+    its result. The streams are read at the file descriptors: a child
+    process writes to them, not to Python's ``sys.stderr``."""
+
+    def test_create_states_the_version_on_stdout_and_reports_on_stderr(self, database, capfd):
+        assert main(["create", str(database)]) == 0
+        captured = capfd.readouterr()
+        assert re.fullmatch(r"version 1 of .+\n", captured.out)
+        assert any(line.startswith("hashing ") for line in captured.err.splitlines())
+        manifest = database / "backup" / "versions" / "v0000001" / "manifest.json"
+        assert f"wrote {manifest}" in captured.err
+
+    def test_push_reports_on_stderr_with_rsyncs_own_output(
+        self, database, repository, tmp_path, monkeypatch, capfd
+    ):
+        create_backup(database, log=None)
+        # an rsync that marks its own standard output after every run
+        wrapper = tmp_path / "bin" / "rsync"
+        wrapper.parent.mkdir()
+        wrapper.write_text(
+            f'#!/bin/sh\n{shutil.which("rsync")} "$@"\necho "rsync has run"\n', encoding="utf-8"
+        )
+        wrapper.chmod(0o755)
+        monkeypatch.setenv("PATH", f"{wrapper.parent}{os.pathsep}{os.environ['PATH']}")
+        assert main(["push", str(database), "--destination", repository]) == 0
+        captured = capfd.readouterr()
+        assert captured.out == ""
+        assert "pushing 5 object(s)" in captured.err
+        assert "rsync has run" in captured.err  # the child's standard output
+        assert "pushed version 1 (5 object(s) sent)" in captured.err
+
+    def test_list_prints_the_listing_on_stdout_alone(self, database, repository, capfd):
+        create_backup(database, log=None)
+        assert main(["list", str(database), "--destination", repository]) == 0
+        captured = capfd.readouterr()
+        assert captured.out.startswith(f"{database}: 1 version(s) kept locally\n")
+        assert captured.err == ""
+
+    def test_verify_states_its_findings_on_stdout_and_reports_on_stderr(
+        self, database, repository, capfd
+    ):
+        create_backup(database, log=None)
+        push_backup(database, repository, log=None)
+        assert main(["verify", str(database), "--destination", repository]) == 0
+        captured = capfd.readouterr()
+        assert captured.out == ""
+        assert ": OK — " in captured.err
+        first = read_local_manifest(database, 1)["files"][0]["sha256"]
+        Path(repository, _object_path(first)).unlink()
+        assert main(["verify", str(database), "--destination", repository]) == 1
+        captured = capfd.readouterr()
+        assert captured.out == f"  missing: {first[:2]}/{first}\n"
+        assert ": FAILED — " in captured.err
+
+    def test_restore_reports_on_stderr(self, database, repository, tmp_path, capfd):
+        create_backup(database, log=None)
+        push_backup(database, repository, log=None)
+        target = tmp_path / "restored"
+        assert main(["restore", "--destination", repository, "--target", str(target)]) == 0
+        captured = capfd.readouterr()
+        assert captured.out == ""
+        assert "restored version 1" in captured.err

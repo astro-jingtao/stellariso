@@ -11,7 +11,9 @@ beyond it are designed but never fetched. ``db_status.py`` measures a
 database against the full declared design, so the gap between the
 blueprint and the fetched content stays visible. Re-running completes
 whatever is missing; already verified products are never re-fetched
-or re-computed.
+or re-computed. The build's reporting — the scan, every product fetched
+or kept, every NOTICE, and the plan of ``--dry-run`` — goes to stderr;
+nothing is written to stdout.
 
     python tools/database/build_database.py /path/to/database --dry-run
     python tools/database/build_database.py /path/to/database --families padova
@@ -23,6 +25,7 @@ import argparse
 from pathlib import Path
 
 import stellariso
+from stellariso.progress import say_err
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -70,6 +73,7 @@ def main(argv: list[str] | None = None) -> int:
         extract=not args.no_extract,
         cache=not args.no_cache,
         form_pause=args.form_pause,
+        log=say_err,
     )
     return 0
 

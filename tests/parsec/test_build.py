@@ -13,6 +13,8 @@ import hashlib
 import json
 from pathlib import Path
 
+from tools.database.build_database import main as build_main
+
 from stellariso.database.build import build_database
 from stellariso.database.core import open_database
 from stellariso.models.parsec import blueprint as bp
@@ -279,3 +281,22 @@ class TestThroughTheDatabase:
         assert "471 fetch-stage cells" in out
         assert "941 form submissions" in out
         assert f"{WEB.key}/{cell.label}: linear missing" in out
+
+    def test_the_cli_reports_a_dry_run_on_stderr(self, tmp_path: Path, capsys):
+        """The plan of a dry run is reporting: it goes to stderr, and
+        stdout stays empty."""
+        db = tmp_path / "db"
+        cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
+        directory = db / "parsec" / WEB.key / cell.label
+        directory.mkdir(parents=True)
+        (directory / "output.dat").write_bytes(_synthetic_table(bp.expected_log_ages()))
+        (directory / "output.dat.record.json").write_text(
+            json.dumps({"request_fields": bp.expected_payload(cell, "log")}),
+            encoding="utf-8",
+        )
+        assert build_main([str(db), "--families", "parsec", "--dry-run"]) == 0
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert "471 fetch-stage cells" in captured.err
+        assert "941 form submissions" in captured.err
+        assert f"{WEB.key}/{cell.label}: linear missing" in captured.err

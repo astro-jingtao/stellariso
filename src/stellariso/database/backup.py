@@ -73,7 +73,7 @@ from stellariso.database.signature_cache import SIGNATURE_CACHE_NAME, SignatureC
 from stellariso.exceptions import DataIntegrityError
 from stellariso.integrity import sha256_file
 import stellariso.progress as progress_mod
-from stellariso.progress import Progress, is_off, reporter, say
+from stellariso.progress import Progress, child_stdout, reporter, say
 
 __all__ = [
     "BackupPushReport",
@@ -753,8 +753,8 @@ def _object_rsync(
     log(" ".join(command))
     if not dry_run:
         started = time.monotonic()
-        # rsync's own --progress (stdout) is reporting too: nowhere when off
-        subprocess.run(command, check=True, stdout=subprocess.DEVNULL if is_off(log) else None)
+        # rsync's own --progress output is reporting too
+        subprocess.run(command, check=True, stdout=child_stdout(log))
         log(f"push finished in {int(time.monotonic() - started)} s")
         return []
     result = subprocess.run(command, check=False, capture_output=True, text=True)
@@ -1205,8 +1205,9 @@ def _pull(
 
     A partial transfer (exit 23) is an object the repository lacks: the
     verification names it, and nothing has landed yet. The progress goes
-    to stdout uncaptured — nowhere when the reporting is off; stderr is
-    kept for the error message."""
+    uncaptured to the stream :func:`~stellariso.progress.child_stdout`
+    picks — nowhere when the reporting is off; stderr is kept for the
+    error message."""
     command = [
         _rsync(),
         "-a",
@@ -1221,7 +1222,7 @@ def _pull(
     result = subprocess.run(
         command,
         check=False,
-        stdout=subprocess.DEVNULL if is_off(log) else None,
+        stdout=child_stdout(log),
         stderr=subprocess.PIPE,
         text=True,
         encoding="utf-8",
