@@ -1,8 +1,6 @@
 <!-- Deployment guide for the Claude Agent Skill shipped inside the
-     stellariso package. Rewritten for the installed-package context from
-     the skill-forge reference template; written to stand alone — the
-     reader is assumed to have stellariso installed and no other skill
-     tooling. -->
+     stellariso package; written to stand alone — the reader is assumed
+     to have stellariso installed and no other skill tooling. -->
 
 # Deploying the Skill Shipped in This Package
 

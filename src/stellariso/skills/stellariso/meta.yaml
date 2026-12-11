@@ -1,6 +1,5 @@
 # External metadata of the stellariso usage skill.
 # Read before deploying; never deployed itself.
-# Schema: skill-forge references/skill-meta.md.
 requires:
   - kind: python-package
     name: stellariso

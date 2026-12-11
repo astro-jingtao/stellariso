@@ -1,6 +1,6 @@
 # Changelog — stellariso
 
-Notable changes, newest first. Format: skill-forge `templates/changelog.md`.
+Notable changes, newest first.
 
 ## 2026-12-11
 
