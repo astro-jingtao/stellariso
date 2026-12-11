@@ -89,7 +89,7 @@ def open_mist_text(source: str | os.PathLike | TextIO) -> tuple[TextIO, bool]:
         raise FileNotFoundError(path)
     if path.suffix == ".gz":
         return gzip.open(path, mode="rt", encoding="ascii", errors="replace"), True
-    return open(path, encoding="ascii", errors="replace"), False
+    return open(path, encoding="ascii", errors="replace"), True
 
 
 def _header_fact(stripped: str, facts: dict[str, Any]) -> tuple[str, Any] | None:

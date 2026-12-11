@@ -13,6 +13,7 @@ Notable changes, newest first. Format: skill-forge `templates/changelog.md`.
 - Every command-line tool reports its progress and narration on `stderr`, on a terminal too, and keeps `stdout` for the command's result; the progress rsync itself prints for a push, a restore and the export transport follows the reporting. Before, only `db_status.py --stdout` kept its progress off `stdout`.
 
 ### Fixed
+- The MIST, PARSEC and Padova readers close every plain file they open. A plain file was marked as not opened by the reader and left to the garbage collector, which raised a `ResourceWarning` for each one under a warnings filter that shows them (for example `python -W default`).
 - `fetch_parsec_isochrones.py` starts. Every invocation ended in `KeyError: 'output_gzip'` while the tool built its flags; `--output_gzip` has its help line.
 
 ## 2026-12-10

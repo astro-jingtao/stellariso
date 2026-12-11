@@ -98,7 +98,7 @@ def open_parsec_text(source: str | os.PathLike | TextIO) -> tuple[TextIO, bool]:
         # the CMD server force-gzips outputs above 50 MB regardless of the
         # requested output_gzip, so gzip is detected by content too
         return gzip.open(path, mode="rt", encoding="utf-8", errors="replace"), True
-    return open(path, encoding="utf-8", errors="replace"), False
+    return open(path, encoding="utf-8", errors="replace"), True
 
 
 def _is_gzip_content(path: Path) -> bool:

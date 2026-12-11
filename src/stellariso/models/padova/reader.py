@@ -126,7 +126,8 @@ STAGE_ANCHOR_ALIASES: tuple[tuple[str, ...], ...] = (
 
 
 def open_padova_text(source: str | os.PathLike | TextIO) -> tuple[TextIO, bool]:
-    """Open a padova archive file (plain or ``.gz``) as ASCII text."""
+    """Open a padova archive file (plain or ``.gz``) as ASCII text; the
+    flag is True for a file opened here, False for a stream passed in."""
     if hasattr(source, "read"):
         return source, False
     path = Path(source)
@@ -134,7 +135,7 @@ def open_padova_text(source: str | os.PathLike | TextIO) -> tuple[TextIO, bool]:
         raise FileNotFoundError(path)
     if path.suffix == ".gz":
         return gzip.open(path, mode="rt", encoding="ascii", errors="replace"), True
-    return open(path, encoding="ascii", errors="replace"), False
+    return open(path, encoding="ascii", errors="replace"), True
 
 
 def read_data_lines(source: str | os.PathLike | TextIO) -> list[str]:
