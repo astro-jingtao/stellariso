@@ -17,6 +17,7 @@ from pathlib import Path
 import sys
 
 import pytest
+from tools.database import db_status as db_status_mod
 from tools.database.db_status import main as status_main
 
 from stellariso.database.scan import (
@@ -545,20 +546,50 @@ def _without_timestamp(markdown: str) -> list[str]:
     return [line for line in markdown.splitlines() if not line.startswith("Generated: ")]
 
 
+def _without_generated_at(payload: dict) -> dict:
+    """A JSON report dict without its ``generated_at`` timestamp."""
+    return {k: v for k, v in payload.items() if k != "generated_at"}
+
+
 class TestCliOutput:
-    """``--output PATH``: the markdown report at a path of the user's
-    choosing, and nothing written into the database."""
+    """``--stdout [md|json]``, ``--md-output PATH``, and ``--json-output PATH``:
+    report destinations outside the database root."""
+
+    @pytest.mark.parametrize("stdout_args", [["--stdout"], ["--stdout", "md"]])
+    def test_stdout_md_prints_markdown_alone(self, db, capsys, stdout_args):
+        cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
+        _write_product(db, WEB.key, cell.label, _expected(cell))
+        assert status_main([str(db), "--families", "parsec", "--no-cache", *stdout_args]) == 0
+        captured = capsys.readouterr()
+        assert captured.out.startswith("# stellariso database status\n")
+        assert captured.out.endswith("\n")
+        assert "scanning parsec:" in captured.err
+        assert not (db / "db_status.md").exists()
+        assert not (db / "db_status.json").exists()
 
     @pytest.mark.parametrize("quiet", [False, True])
-    def test_output_writes_the_markdown_report_and_nothing_into_the_database(
-        self, db, tmp_path, capsys, quiet
-    ):
+    def test_stdout_json_prints_json_alone(self, db, capsys, quiet):
+        cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
+        _write_product(db, WEB.key, cell.label, _expected(cell))
+        flags = [str(db), "--families", "parsec", "--no-cache", "--stdout", "json"]
+        assert status_main([*flags, *(["--quiet"] if quiet else [])]) == 0
+        captured = capsys.readouterr()
+        assert captured.out.endswith("\n")
+        payload = json.loads(captured.out)
+        assert payload["database"] == str(db)
+        assert "parsec" in payload["families"]
+        assert ("scanning parsec:" in captured.err) == (not quiet)
+        assert not (db / "db_status.md").exists()
+        assert not (db / "db_status.json").exists()
+
+    @pytest.mark.parametrize("quiet", [False, True])
+    def test_md_output_writes_markdown_and_nothing_into_database(self, db, tmp_path, capsys, quiet):
         cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
         _write_product(db, WEB.key, cell.label, _expected(cell))
         assert status_main([str(db), "--families", "parsec", "--no-cache", "--stdout"]) == 0
         markdown = capsys.readouterr().out
         target = tmp_path / "notes" / "status.md"  # its directory does not exist yet
-        flags = [str(db), "--families", "parsec", "--no-cache", "--output", str(target)]
+        flags = [str(db), "--families", "parsec", "--no-cache", "--md-output", str(target)]
         assert status_main([*flags, *(["--quiet"] if quiet else [])]) == 0
         captured = capsys.readouterr()
         # what --stdout prints, the generation timestamp aside
@@ -570,16 +601,110 @@ class TestCliOutput:
         assert not (db / "db_status.md").exists()
         assert not (db / "db_status.json").exists()
 
-    def test_output_replaces_an_existing_file(self, db, tmp_path, capsys):
+    @pytest.mark.parametrize("quiet", [False, True])
+    def test_json_output_writes_json_and_nothing_into_database(self, db, tmp_path, capsys, quiet):
         cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
         _write_product(db, WEB.key, cell.label, _expected(cell))
-        target = tmp_path / "status.md"
-        target.write_text("a stale report\n", encoding="utf-8")
-        flags = [str(db), "--families", "parsec", "--no-cache", "--output", str(target)]
-        assert status_main([*flags, "--quiet"]) == 0
-        assert target.read_text(encoding="utf-8").startswith("# stellariso database status\n")
+        assert status_main([str(db), "--families", "parsec", "--no-cache", "--stdout", "json"]) == 0
+        expected_json = json.loads(capsys.readouterr().out)
+        target = tmp_path / "notes" / "status.json"  # its directory does not exist yet
+        flags = [str(db), "--families", "parsec", "--no-cache", "--json-output", str(target)]
+        assert status_main([*flags, *(["--quiet"] if quiet else [])]) == 0
+        captured = capsys.readouterr()
+        written_text = target.read_text(encoding="utf-8")
+        assert written_text.endswith("\n")
+        assert _without_generated_at(json.loads(written_text)) == _without_generated_at(
+            expected_json
+        )
+        assert captured.out == f"wrote {target}\n"
+        assert ("scanning parsec:" in captured.err) == (not quiet)
+        assert not (db / "db_status.md").exists()
+        assert not (db / "db_status.json").exists()
 
-    def test_stdout_and_output_exclude_each_other(self, db):
+    def test_md_output_and_json_output_together_scan_once(self, db, tmp_path, capsys, monkeypatch):
+        cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
+        _write_product(db, WEB.key, cell.label, _expected(cell))
+        scan_calls = 0
+        real_scan = db_status_mod.scan_database
+
+        def counting_scan(*args, **kwargs):
+            nonlocal scan_calls
+            scan_calls += 1
+            return real_scan(*args, **kwargs)
+
+        monkeypatch.setattr(db_status_mod, "scan_database", counting_scan)
+        md_target = tmp_path / "out" / "status.md"
+        json_target = tmp_path / "out" / "status.json"
+        flags = [
+            str(db),
+            "--families",
+            "parsec",
+            "--no-cache",
+            "--md-output",
+            str(md_target),
+            "--json-output",
+            str(json_target),
+            "--quiet",
+        ]
+        assert status_main(flags) == 0
+        captured = capsys.readouterr()
+        assert scan_calls == 1
+        assert captured.out == f"wrote {md_target} and {json_target}\n"
+        assert captured.err == ""
+        assert md_target.read_text(encoding="utf-8").startswith("# stellariso database status\n")
+        assert json.loads(json_target.read_text(encoding="utf-8"))["database"] == str(db)
+        assert not (db / "db_status.md").exists()
+        assert not (db / "db_status.json").exists()
+
+    def test_outputs_replace_existing_files(self, db, tmp_path, capsys):
+        cell = bp.Cell(set=WEB, mh=0.0, omega=0.0)
+        _write_product(db, WEB.key, cell.label, _expected(cell))
+        md_target = tmp_path / "status.md"
+        json_target = tmp_path / "status.json"
+        md_target.write_text("a stale report\n", encoding="utf-8")
+        json_target.write_text('{"stale": true}\n', encoding="utf-8")
+        flags = [
+            str(db),
+            "--families",
+            "parsec",
+            "--no-cache",
+            "--md-output",
+            str(md_target),
+            "--json-output",
+            str(json_target),
+            "--quiet",
+        ]
+        assert status_main(flags) == 0
+        assert md_target.read_text(encoding="utf-8").startswith("# stellariso database status\n")
+        assert "families" in json.loads(json_target.read_text(encoding="utf-8"))
+
+    @pytest.mark.parametrize(
+        "extra",
+        [
+            ["--stdout", "--md-output", "status.md"],
+            ["--stdout", "--json-output", "status.json"],
+            ["--stdout", "md", "--md-output", "status.md"],
+            ["--stdout", "json", "--json-output", "status.json"],
+            ["--stdout", "json", "--md-output", "status.md", "--json-output", "status.json"],
+        ],
+    )
+    def test_stdout_excludes_file_outputs(self, db, extra):
         with pytest.raises(SystemExit) as exc:
-            status_main([str(db), "--stdout", "--output", "status.md"])
+            status_main([str(db), *extra])
+        assert exc.value.code == 2
+
+    def test_same_path_for_md_and_json_output_is_refused(self, db, tmp_path):
+        shared = tmp_path / "status.out"
+        with pytest.raises(SystemExit) as exc:
+            status_main([str(db), "--md-output", str(shared), "--json-output", str(shared)])
+        assert exc.value.code == 2
+
+    def test_stdout_rejects_unknown_format(self, db):
+        with pytest.raises(SystemExit) as exc:
+            status_main([str(db), "--stdout", "yaml"])
+        assert exc.value.code == 2
+
+    def test_legacy_output_flag_is_not_accepted(self, db):
+        with pytest.raises(SystemExit) as exc:
+            status_main([str(db), "--output", "status.md"])
         assert exc.value.code == 2
