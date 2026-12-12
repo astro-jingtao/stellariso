@@ -73,7 +73,7 @@ from stellariso.database.signature_cache import SIGNATURE_CACHE_NAME, SignatureC
 from stellariso.exceptions import DataIntegrityError, RsyncError
 from stellariso.integrity import sha256_file
 import stellariso.progress as progress_mod
-from stellariso.progress import Progress, child_stdout, reporter, say
+from stellariso.progress import Progress, child_stdout, reporter, say_err
 
 __all__ = [
     "BackupPushReport",
@@ -214,7 +214,7 @@ def _repository_reachable(destination: str, *, log: Callable[[str], None]) -> bo
     return False
 
 
-def remote_versions(destination: str, *, log: Callable[[str], None] | None = say) -> list[int]:
+def remote_versions(destination: str, *, log: Callable[[str], None] | None = say_err) -> list[int]:
     """Version numbers whose manifest the repository holds.
 
     Parameters
@@ -258,7 +258,7 @@ def remote_manifests(
     destination: str,
     versions: list[int],
     *,
-    log: Callable[[str], None] | None = say,
+    log: Callable[[str], None] | None = say_err,
 ) -> dict[int, dict]:
     """The manifests of the given versions, fetched from the repository with
     one rsync (every manifest is small; one connection serves them all).
@@ -403,7 +403,7 @@ def create_backup(
     destination: str | None = None,
     dry_run: bool = False,
     cache: bool | SignatureCache = True,
-    log: Callable[[str], None] | None = say,
+    log: Callable[[str], None] | None = say_err,
 ) -> BackupVersion:
     """Record one version: hash every file and write its manifest under
     ``<db>/backup/versions/``; nothing is sent to any repository
@@ -816,7 +816,7 @@ def push_backup(
     destination: str,
     *,
     version: int | None = None,
-    log: Callable[[str], None] | None = say,
+    log: Callable[[str], None] | None = say_err,
 ) -> BackupPushReport:
     """Send the objects of one version and the manifests of every kept
     version the repository then holds completely.
@@ -996,7 +996,7 @@ def verify_backup(
     *,
     version: int | None = None,
     checksum: bool = False,
-    log: Callable[[str], None] | None = say,
+    log: Callable[[str], None] | None = say_err,
 ) -> BackupVerifyReport:
     """Check that the repository holds every object of one version, and
     the version's manifest.
@@ -1116,7 +1116,7 @@ def restore_backup(
     *,
     version: int | None = None,
     keep_cache: bool = False,
-    log: Callable[[str], None] | None = say,
+    log: Callable[[str], None] | None = say_err,
 ) -> RestoreReport:
     """Rebuild one version's tree under ``target`` from the repository.
 
@@ -1320,7 +1320,7 @@ def list_backups(
     database: str | Path | None = None,
     destination: str | None = None,
     *,
-    log: Callable[[str], None] | None = say,
+    log: Callable[[str], None] | None = say_err,
 ) -> str:
     """A human listing of the versions kept locally and in the repository.
 

@@ -5,6 +5,7 @@ Notable changes, newest first.
 ## 2026-12-13
 
 ### Changed
+- Changed the default `log` callable of all library database operations from `stellariso.progress.say` (stdout) to `stellariso.progress.say_err` (stderr), unifying the library default with the command-line tools (child rsync progress follows to stderr via `child_stdout`). Callers that want library reporting on stdout pass `log=stellariso.progress.say`.
 - Reworded Hard Rules R1, R2, R4, and R5, the Role and Out of Scope sections, and the matching sentences in `references/point-queries.md`, `references/two-layers.md`, and `references/parsec-cmd-form.md` so package limits are stated explicitly as what stellariso does or does not provide (`stellariso does not provide interpolation across isochrones`, `stellariso does not provide extrapolation within an isochrone`) rather than as prohibitions or directives on external callers.
 
 ## 2026-12-11

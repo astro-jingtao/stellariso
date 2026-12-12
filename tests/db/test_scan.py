@@ -490,7 +490,8 @@ class TestScanProgress:
         assert (
             report.families["parsec"].products[WEB.key + "/" + cell.label].parts["log"].kind == "ok"
         )
-        assert capsys.readouterr().out == ""
+        captured = capsys.readouterr()
+        assert (captured.out, captured.err) == ("", "")
 
     @pytest.mark.parametrize("tty", [True, False])
     def test_cli_stdout_routes_scan_progress_to_stderr(self, db, capsys, monkeypatch, tty):

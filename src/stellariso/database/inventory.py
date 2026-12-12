@@ -18,7 +18,7 @@ from stellariso._version import __version__
 from stellariso.database.core import Database
 from stellariso.database.manifest import utc_now_iso
 from stellariso.database.scan import render_markdown, report_json, scan_database
-from stellariso.progress import reporter, say
+from stellariso.progress import reporter, say_err
 from stellariso.registry.docs import render_documentation
 
 __all__ = ["refresh_database", "write_inventory"]
@@ -101,7 +101,7 @@ def write_inventory(root: Path) -> None:
         _f.write(render_documentation())
 
 
-def refresh_database(database: str | Path, *, log: Callable[[str], None] | None = say) -> None:
+def refresh_database(database: str | Path, *, log: Callable[[str], None] | None = say_err) -> None:
     """Regenerate every database-root derived artifact from the products.
 
     The inventory (database.json), the human README, the mapping

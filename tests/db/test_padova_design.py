@@ -319,7 +319,8 @@ class TestSourceFallback:
         assert session.requested == [b + "/J/A+AS/106/275/table1.gz" for b in _BASES[:2]]
         assert entry["url"] == _BASES[1] + "/J/A+AS/106/275/table1.gz"
         assert entry["sha256"] == sha256_bytes(payload)
-        assert capsys.readouterr().out == ""
+        captured = capsys.readouterr()
+        assert (captured.out, captured.err) == ("", "")
 
     def test_a_source_that_failed_is_tried_last_for_the_rest_of_the_process(self, tmp_path):
         adapter = PadovaAdapter()

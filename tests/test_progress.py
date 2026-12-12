@@ -146,6 +146,7 @@ class TestOffSwitch:
         assert is_off(discard)
         assert not is_off(log)
         assert not is_off(say)
+        assert not is_off(say_err)
 
     def test_the_discard_counts_and_prints_nothing(self, monkeypatch, capsys):
         """With the reporting off a loop still counts — the phase lines read

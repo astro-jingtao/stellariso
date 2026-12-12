@@ -211,7 +211,8 @@ class TestUpgrade:
         db = self._db(tmp_path, ("parsec/web/mh_p0.0", conflicted))
         report = upgrade_manifests(db, log=None)
         assert [f.directory for f in report.failed] == ["parsec/web/mh_p0.0"]
-        assert capsys.readouterr().out == ""
+        captured = capsys.readouterr()
+        assert (captured.out, captured.err) == ("", "")
 
     def test_unknown_schema_refused(self, tmp_path: Path):
         db = self._db(

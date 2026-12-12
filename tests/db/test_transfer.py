@@ -468,7 +468,16 @@ class TestTransferProgress:
         assert verify_transfer(target, result.outdir / "transfer.json", log=None).ok
         refresh_database(target, log=None)
         assert (target / "db_status.md").is_file()
-        assert capsys.readouterr().out == ""
+        captured = capsys.readouterr()
+        assert (captured.out, captured.err) == ("", "")
+
+    def test_default_log_reports_to_stderr(self, tmp_path: Path, capsys):
+        source, target = tmp_path / "src", tmp_path / "dst"
+        _product(source, _cell(0.0))
+        merge_database(source, target)
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert "finished merging" in captured.err
 
 
 @pytest.mark.skipif(shutil.which("rsync") is None, reason="rsync is not on PATH")

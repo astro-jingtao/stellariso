@@ -52,7 +52,7 @@ from stellariso.database.scan import DatabaseReport, ProductScan, scan_database
 from stellariso.database.signature_cache import SignatureCache
 from stellariso.exceptions import ManifestError
 from stellariso.integrity import sha256_file
-from stellariso.progress import Progress, child_stdout, reporter, say
+from stellariso.progress import Progress, child_stdout, reporter, say_err
 
 __all__ = [
     "ExportResult",
@@ -384,7 +384,7 @@ def merge_database(
     target: str | Path,
     criteria: SelectionCriteria | None = None,
     *,
-    log: Callable[[str], None] | None = say,
+    log: Callable[[str], None] | None = say_err,
 ) -> MergeReport:
     """Import one local database (or partial copy) into another.
 
@@ -587,7 +587,7 @@ def export_database(
     name: str = "selection",
     *,
     checksums: str = "recorded",
-    log: Callable[[str], None] | None = say,
+    log: Callable[[str], None] | None = say_err,
 ) -> ExportResult:
     """Write a selection of one database to ``<db>/export/<name>/``.
 
@@ -733,7 +733,7 @@ def verify_transfer(
     database: str | Path,
     plan_path: str | Path,
     *,
-    log: Callable[[str], None] | None = say,
+    log: Callable[[str], None] | None = say_err,
 ) -> VerifyReport:
     """Check every recorded file of an export plan against a database.
 
@@ -801,7 +801,7 @@ def run_rsync(
     export_dir: str | Path,
     destination: str,
     *,
-    log: Callable[[str], None] | None = say,
+    log: Callable[[str], None] | None = say_err,
 ) -> None:
     """Execute the rsync transport (the command above, run as-is).
 

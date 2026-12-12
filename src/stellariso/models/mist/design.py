@@ -32,7 +32,7 @@ from stellariso.database.manifest import utc_now_iso
 from stellariso.database.signature_cache import SignatureCache
 from stellariso.integrity import download_file, sha256_file
 from stellariso.models import catalog as load_catalog
-from stellariso.progress import say
+from stellariso.progress import say_err
 from stellariso.registry import references
 from stellariso.warnings import CatalogSizeMismatchWarning
 
@@ -129,7 +129,7 @@ class MistAdapter(FamilyAdapter):
         *,
         session: requests.Session | None = None,
         client: Any = None,
-        log: Callable[[str], None] | None = say,
+        log: Callable[[str], None] | None = say_err,
     ) -> dict:
         """Download the release tarball and record its checksum and size."""
         if session is None:

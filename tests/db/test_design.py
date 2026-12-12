@@ -217,7 +217,9 @@ class TestDryRunDesignedSizes:
 
     def test_dry_run_reports_each_package_family_s_designed_size(self, tmp_path: Path, capsys):
         build_database(tmp_path / "db", dry_run=True, models=["mist", "padova"])
-        lines = capsys.readouterr().out.splitlines()
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        lines = captured.err.splitlines()
         mist = next(ln for ln in lines if ln.startswith("mist:"))
         padova = next(ln for ln in lines if ln.startswith("padova:"))
         mist_bytes = sum(
@@ -239,6 +241,7 @@ class TestDryRunDesignedSizes:
             build_database(tmp_path / "db", dry_run=True, models=["sizeless"])
         finally:
             unregister_adapter("sizeless")
-        out = capsys.readouterr().out
-        assert "size unknown from the design facts" in out
-        assert "0 bytes" not in out
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert "size unknown from the design facts" in captured.err
+        assert "0 bytes" not in captured.err

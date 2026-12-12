@@ -966,6 +966,21 @@ class TestLogOff:
         captured = capfd.readouterr()
         assert (captured.out, captured.err) == ("", "")
 
+    def test_default_log_reports_to_stderr_including_rsync(
+        self, database, repository, tmp_path, capfd
+    ):
+        """With no ``log=`` argument, library calls default to ``say_err``:
+        both phase lines and rsync's own progress go to stderr, leaving
+        stdout empty."""
+        create_backup(database)
+        push_backup(database, repository)
+        verify_backup(database, repository)
+        restore_backup(repository, tmp_path / "restored")
+        captured = capfd.readouterr()
+        assert captured.out == ""
+        assert "pushed version 1" in captured.err
+        assert "restored version 1" in captured.err
+
 
 class TestTool:
     def test_the_whole_flow_over_the_remote_protocol(self, database, tmp_path, monkeypatch):

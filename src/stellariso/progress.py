@@ -52,17 +52,17 @@ def is_off(log: Callable[[str], None] | None) -> bool:
 
 
 def say(line: str) -> None:
-    """A line on standard output, written out at once: the library's
-    default log — redirected logs stay live and keep their order beside
-    child-process output — and the form the command-line tools use for a
-    line of a command's result."""
+    """A line on standard output, written out at once: used by the
+    command-line tools for a command's result (so redirected logs keep
+    their order beside standard-error output) and available to callers
+    that want library reporting on standard output."""
     print(line, flush=True)
 
 
 def say_err(line: str) -> None:
-    """The log of the command-line tools: :func:`say` on standard error,
-    so stdout stays free for the command's result; a child process's own
-    progress follows it (:func:`child_stdout`)."""
+    """The default log of the library and command-line tools: :func:`say`
+    on standard error, so stdout stays free for data and command results;
+    a child process's own progress follows it (:func:`child_stdout`)."""
     print(line, file=sys.stderr, flush=True)
 
 
@@ -72,8 +72,8 @@ def child_stdout(log: Callable[[str], None] | None) -> int | None:
     rsync prints the progress of its ``--progress`` on its standard
     output, so a run on the library's behalf sends that output where its
     reporting goes: nowhere when the reporting is off, standard error
-    beside :func:`say_err`, and the inherited standard output for every
-    other log.
+    beside :func:`say_err` (the default), and the inherited standard
+    output for every other log.
 
     Parameters
     ----------

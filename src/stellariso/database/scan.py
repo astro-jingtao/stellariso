@@ -38,7 +38,7 @@ from stellariso.database.manifest import (
 )
 from stellariso.database.signature_cache import SignatureCache, active_cache
 from stellariso.integrity import sha256_file
-from stellariso.progress import Progress, reporter, say
+from stellariso.progress import Progress, reporter, say_err
 
 __all__ = [
     "DatabaseReport",
@@ -393,7 +393,7 @@ def scan_database(
     *,
     families: list[str] | None = None,
     cache: bool | SignatureCache = True,
-    log: Callable[[str], None] | None = say,
+    log: Callable[[str], None] | None = say_err,
 ) -> DatabaseReport:
     """Scan a database root against every family's design (two-state).
 

@@ -186,20 +186,23 @@ class TestBuildDatabase:
         assert result is None
         assert not session.calls
         assert not db_path.exists()
-        out = capsys.readouterr().out
-        assert "vvcrit0.4_full_isos" in out
-        assert "archive missing" in out
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert "vvcrit0.4_full_isos" in captured.err
+        assert "archive missing" in captured.err
 
     def test_log_none_builds_the_same_and_reports_nothing(self, fake_env, capsys):
         session, db_path = fake_env
         build_database(db_path, models=["mist"], session=session, log=None)
         assert len(open_database(db_path).products) == 2
-        assert capsys.readouterr().out == ""
+        captured = capsys.readouterr()
+        assert (captured.out, captured.err) == ("", "")
         # a dry run's plan is its log: off means nothing is printed either
         plan = db_path.parent / "plan"
         assert build_database(plan, dry_run=True, log=None) is None
         assert not plan.exists()
-        assert capsys.readouterr().out == ""
+        captured = capsys.readouterr()
+        assert (captured.out, captured.err) == ("", "")
 
     def test_manual_family_fails_loudly(self, tmp_path):
         class ManualAdapter(FamilyAdapter):
@@ -461,13 +464,15 @@ class TestFormProducts:
         assert len(client.submissions) == 2  # both age grids, log first
         assert client.submissions[0]["isoc_isagelog"] == "1"
         assert len(db.products) == 1
-        assert capsys.readouterr().out == ""
+        captured = capsys.readouterr()
+        assert (captured.out, captured.err) == ("", "")
         directory = tmp_path / "db" / "parsec" / cell.set.key / cell.label
         assert (directory / "output.dat").exists()
         assert (directory / "output_linear.dat").exists()
 
     def test_dry_run_reports_the_fetch_plan_without_submitting(self, tmp_path, capsys):
         build_database(tmp_path / "db", dry_run=True)
-        out = capsys.readouterr().out
-        assert "471 fetch-stage cells" in out
-        assert "942 form submissions" in out
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert "471 fetch-stage cells" in captured.err
+        assert "942 form submissions" in captured.err
