@@ -2,6 +2,11 @@
 
 Notable changes, newest first.
 
+## 2026-12-13
+
+### Changed
+- Reworded Hard Rules R1, R2, R4, and R5, the Role and Out of Scope sections, and the matching sentences in `references/point-queries.md`, `references/two-layers.md`, and `references/parsec-cmd-form.md` so package limits are stated explicitly as what stellariso does or does not provide (`stellariso does not provide interpolation across isochrones`, `stellariso does not provide extrapolation within an isochrone`) rather than as prohibitions or directives on external callers.
+
 ## 2026-12-11
 
 ### Added

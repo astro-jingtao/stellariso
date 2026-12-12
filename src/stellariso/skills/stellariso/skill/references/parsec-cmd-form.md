@@ -60,8 +60,8 @@ Path("output1.dat").write_bytes(out.content)
 - `out.record()` is the full acquisition record, JSON-ready: the exact
   ordered payload, the submission and retrieval times, the output URL,
   the checksum, the row count, and the server's own header echo.
-  Persist it beside the table (for example a `.json` sidecar) — it is
-  what makes the request replayable and the data citable.
+  Saving it beside the table (for example as a `.json` sidecar) keeps
+  the request replayable and the data citable.
 
 ## Reading a fetched table
 

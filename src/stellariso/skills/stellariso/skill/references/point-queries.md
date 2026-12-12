@@ -56,12 +56,12 @@ value, record = mist.get_detailed(
   raises `GridPointNotFoundError` on a miss. Unique-valued axes are
   filled automatically in both modes.
 - `interp="linear"` or `"pchip"` — the within-isochrone method along
-  `initial_mass`. A mass outside the tabulated range raises
-  `UnsafeInterpolationError` (no extrapolation, Hard Rule R2).
+  `initial_mass`. stellariso does not extrapolate: a mass outside the
+  tabulated range raises `UnsafeInterpolationError` (Hard Rule R2).
 - `mist.last_record` — the `InterpolationRecord` of the most recent
   `get`/`get_detailed` call: coordinate, method, requested values,
   bracketing node indices, node values, and the nodes' evolutionary
-  phases. Use it whenever the number's provenance must be reported.
+  phases. It supplies the interpolation provenance when needed.
 
 Convenience wrappers with the same signature:
 `get_logg`, `get_log_teff`, `get_log_luminosity`, `get_log_radius`,
@@ -84,11 +84,11 @@ introspect (`sorted(iso.field_specs)`) rather than assuming a name.
 
 ## Errors and what they mean
 
-| Signal | Meaning | Response |
-| ------ | ------- | -------- |
-| `ValueError: model must be version-qualified` | bare family name passed | pass `"family/release"` |
-| `ValueError: ... does not match the data` | the files state a different release than `model=` | fix the model string or the files |
-| `GridPointNotFoundError` | exact miss, unpinned multi-valued axis, or no candidate after snapping | pin the listed axes, or pass `selection="nearest"` |
-| `UnsafeInterpolationError` | queried mass outside the tabulated range | move the query inside the tabulated range |
-| `ValueError` from `construct('mist')` without data | no `paths=`/`database=` | build a database first (R4) |
-| `NearestGridPointWarning` | the answer comes from a snapped grid point | its message names the requested values, the returned ones and the distances |
+| Signal | Meaning | Library contract |
+| ------ | ------- | ---------------- |
+| `ValueError: model must be version-qualified` | bare family name passed | `model=` requires `"family/release"` |
+| `ValueError: ... does not match the data` | the files state a different release than `model=` | `model=` must match the release stated by the files |
+| `GridPointNotFoundError` | exact miss, unpinned multi-valued axis, or no candidate after snapping | pin the listed axes, or use `selection="nearest"` for nearest-grid-point selection |
+| `UnsafeInterpolationError` | queried mass outside the tabulated range | stellariso does not extrapolate; within-isochrone queries only succeed inside the tabulated range |
+| `ValueError` from `construct('mist')` without data | no `paths=`/`database=` | `construct` requires `paths=` or `database=` (R4) |
+| `NearestGridPointWarning` | the returned values come from a snapped grid point | its message names the requested values, the returned ones, and the distances |

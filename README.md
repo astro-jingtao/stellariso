@@ -250,8 +250,8 @@ registry, verification dates, and known caveats.
 
 - Within one isochrone: `linear` or `pchip` along `initial_mass` (or any
   monotonic coordinate), with an audit record of the bracketing nodes and
-  their phases. Extrapolation raises.
-- Across isochrones (age, composition): **not performed**.
+  their phases. Extrapolation is not provided and raises.
+- Across isochrones (age, composition): **not provided**.
   Exact and nearest selection only; nearest warns and records what was
   substituted.
 

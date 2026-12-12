@@ -36,9 +36,10 @@ Under `nearest`, each requested coordinate snaps independently and any
 real snapping emits `NearestGridPointWarning` with the distances. The
 returned `Isochrone` carries `iso.selection` (the values used) and
 `iso.selection_info` (`method`, `requested`, `returned`, and under
-`nearest` the per-axis `distances`). An age or a composition between two
-grid points is never interpolated (Hard Rule R1): the query gets the
-source's own isochrone nearest to it, or raises.
+`nearest` the per-axis `distances`). stellariso does not interpolate
+between two grid points in age or composition (Hard Rule R1):
+`get_isochrone` returns the nearest source isochrone (`method="nearest"`)
+or raises `GridPointNotFoundError` (`method="exact"`).
 
 ## The two layers of one isochrone
 
@@ -85,8 +86,8 @@ Neither Padova archive publishes a per-row phase; `phase` is derived
   the most massive stars of the youngest isochrones (Z <= 0.001 at
   log age <= 7.1, Z >= 0.004 at log age <= 6.9), which cross to the
   yellow side without a red-giant branch — the giant rows are
-  `'unknown'` and a `PhaseMappingWarning` is raised: read the warning
-  as "not identifiable", never as a stage. The vocabulary carries no
+  `'unknown'` and `PhaseMappingWarning` is emitted to signal that the
+  giant stages are not identifiable by the shape rule. The vocabulary carries no
   subgiant or thermally-pulsing stage; Wolf-Rayet rows and the
   post-AGB/white-dwarf tail are classified by their own rules.
 
@@ -125,17 +126,18 @@ out, record = stellariso.interpolate_along(
   (unified field or native column), scalar or array queries, several
   fields at once. Fields resolve as unified names first, native columns
   second.
-- Methods: `"linear"` and `"pchip"`. Queries outside the coordinate's
-  tabulated range raise `UnsafeInterpolationError` (Hard Rule R2).
+- Methods: `"linear"` and `"pchip"`. stellariso does not extrapolate:
+  queries outside the coordinate's tabulated range raise
+  `UnsafeInterpolationError` (Hard Rule R2).
 - Both return an `InterpolationRecord` (with `record=True` for `at`):
   coordinate, method, requested values, bracketing node indices, node
-  values, and the nodes' phases — the audit trail to persist with any
-  derived number.
+  values, and the nodes' phases — the audit record for the
+  interpolation.
 
 ## Provenance
 
 `iso.provenance` / `grid.provenance` — a `Provenance` aggregating the
 source chain: `data_sources`, `assets`, `source_chains`,
 `scientific_references`, `software_references`, `transformations`;
-`to_dict()` is JSON-ready. When a result must be citable or auditable,
-carry this object (or its dict) alongside the numbers.
+`to_dict()` is JSON-ready and supplies the citation and audit record
+when needed.

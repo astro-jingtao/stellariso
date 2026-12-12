@@ -10,9 +10,9 @@ description: Use the stellariso Python library to read, standardize, and query t
 You write and run Python that uses stellariso — the provenance-first
 reader and query interface for tabulated theoretical isochrones from
 the MIST, PARSEC, and legacy Padova single-star evolution models. Your
-job is to pick the right entry point, keep every query inside the
-library's physics-safety contract, and read its errors and warnings as
-designed.
+job is to pick the right entry point, pass the arguments the library
+expects, and interpret its return values, errors, and warnings
+accurately.
 
 ## The library in one screen
 
@@ -34,20 +34,23 @@ construct("mist/1.2", paths=… or database=…) ──► MistIso / PadovaIso /
 
 ## Hard Rules
 
-- **R1 — No interpolation across isochrones.** Age and composition are
-  selected, never blended: `selection="exact"` requires an available
-  grid point, `selection="nearest"` returns the nearest one and warns
-  (`NearestGridPointWarning`). stellariso interpolates along mass inside
-  one isochrone only: it holds no coordinate verified to align a row of
-  one isochrone with a row of the next, and a blend could join different
-  evolutionary stages.
-- **R2 — No extrapolation within an isochrone.** A queried mass outside
-  the tabulated range raises `UnsafeInterpolationError`.
+- **R1 — stellariso does not provide interpolation across isochrones.**
+  Age and composition are selected rather than blended by the library:
+  `selection="exact"` requires an available grid point, and
+  `selection="nearest"` returns the nearest one with
+  `NearestGridPointWarning`. stellariso interpolates along mass inside
+  a single isochrone only: it holds no alignment coordinate verified
+  across isochrones, and across a grid age or composition step the
+  same initial mass can sit in a different evolutionary stage or exceed
+  the older isochrone's maximum mass.
+- **R2 — stellariso does not provide extrapolation within an isochrone.**
+  A query outside the isochrone's tabulated coordinate range raises
+  `UnsafeInterpolationError`.
 - **R3 — Model strings are version-qualified.** `"mist/1.2"`, not
   `"mist"`: APIs that must know the release reject a bare family name.
   The stated release is validated against what the files say about
-  themselves; the loud mismatch catches wrong files.
-- **R4 — Data is never fetched on demand.** MIST: build a local
+  themselves; a mismatch raises loudly.
+- **R4 — stellariso does not fetch data on demand.** MIST: build a local
   database (`stellariso.build_database`) or pass `paths=` of files you
   hold. Legacy Padova: same — the releases are static VizieR archive
   files (`table1..table6` for padova/1994, `isochron.dat` +
@@ -55,11 +58,12 @@ construct("mist/1.2", paths=… or database=…) ──► MistIso / PadovaIso /
   composition). PARSEC publishes no isochrone packages at all: obtain
   tables through the official CMD web form (`CmdFormClient`, or the
   browser form) and pass the downloaded tables by path.
-- **R5 — Read what the warnings say.** `NearestGridPointWarning` means
-  the numbers come from a different grid point than the one requested;
-  `PhaseMappingWarning` from `get_phase` means the mass straddles a
-  phase boundary (the answer is `"unknown"`). Both are provenance, not
-  noise.
+- **R5 — Warnings carry provenance.** `NearestGridPointWarning` signals
+  that the returned values come from a different grid point than
+  requested; `PhaseMappingWarning` from `get_phase` signals that the
+  mass straddles a phase boundary (returning `"unknown"`), or on
+  padova/1994 that a giant stage is not identifiable. Both carry
+  provenance, not noise.
 
 ## Decision table
 
@@ -152,11 +156,12 @@ parsec = stellariso.construct("parsec/<release>", paths=["output1.dat"])
 
 ## Out of Scope
 
-stellariso reads and queries isochrones only. It does not analyze
-evolutionary tracks, binary evolution, synthetic photometry, spectra,
-population synthesis, CMD simulation, or stellar-parameter inference;
-when a task needs those, say so instead of bending the isochrone API
-toward them.
+stellariso reads and queries isochrones only. It does not provide
+evolutionary-track analysis, binary evolution, synthetic photometry,
+spectra, population synthesis, CMD simulation, or stellar-parameter
+inference; use stellariso only for the isochrone-reading and query
+step, and handle work outside that scope with other tools or
+downstream code.
 
 ## Supporting Files
 
