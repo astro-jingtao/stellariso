@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 
 import pytest
@@ -38,6 +39,26 @@ ADAPTER = ParsecAdapter()
 
 def _sha(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
+
+
+def _wrap_rsync(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, after: str) -> None:
+    """Wrap rsync on PATH, restoring the original PATH for the real binary
+    so openrsync's local ``--server`` child does not re-enter the wrapper."""
+    real = shutil.which("rsync")
+    assert real is not None
+    orig_path = os.environ["PATH"]
+    wrapper = tmp_path / "bin" / "rsync"
+    wrapper.parent.mkdir(exist_ok=True)
+    wrapper.write_text(
+        f"#!/bin/sh\n"
+        f'PATH={shlex.quote(orig_path)} {shlex.quote(real)} "$@"\n'
+        f"status=$?\n"
+        f"{after}\n"
+        f"exit $status\n",
+        encoding="utf-8",
+    )
+    wrapper.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{wrapper.parent}{os.pathsep}{orig_path}")
 
 
 def _table(blocks: int) -> bytes:
@@ -524,14 +545,7 @@ class TestTool:
         db = tmp_path / "db"
         _product(db, _cell(0.0))
         export_database(db, name="send", log=None)
-        # an rsync that marks its own standard output after every run
-        wrapper = tmp_path / "bin" / "rsync"
-        wrapper.parent.mkdir()
-        wrapper.write_text(
-            f'#!/bin/sh\n{shutil.which("rsync")} "$@"\necho "rsync has run"\n', encoding="utf-8"
-        )
-        wrapper.chmod(0o755)
-        monkeypatch.setenv("PATH", f"{wrapper.parent}{os.pathsep}{os.environ['PATH']}")
+        _wrap_rsync(tmp_path, monkeypatch, 'echo "rsync has run"')
         receiver = tmp_path / "receiver"
         receiver.mkdir()
         command = ["rsync", str(db), "--name", "send", "--destination", f"{receiver}/"]
@@ -586,16 +600,7 @@ class TestTool:
         merged = tmp_path / "merged"
         receiver = tmp_path / "receiver"
         receiver.mkdir()
-        # an rsync that marks its own standard output after every run
-        wrapper = tmp_path / "bin" / "rsync"
-        wrapper.parent.mkdir()
-        wrapper.write_text(
-            f'#!/bin/sh\n{shutil.which("rsync")} "$@"\nstatus=$?\n'
-            'echo "rsync has run"\nexit $status\n',
-            encoding="utf-8",
-        )
-        wrapper.chmod(0o755)
-        monkeypatch.setenv("PATH", f"{wrapper.parent}{os.pathsep}{os.environ['PATH']}")
+        _wrap_rsync(tmp_path, monkeypatch, 'echo "rsync has run"')
         commands = [
             ["export", str(db), "--name", "send", "--quiet"],
             [

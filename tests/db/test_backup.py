@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -121,6 +122,26 @@ def _failing_rsync(tmp_path: Path, monkeypatch, reason: str, *, when: str = "") 
     (standin / "rsync").write_text(f"#!/bin/sh\n{body}", encoding="utf-8")
     (standin / "rsync").chmod(0o755)
     monkeypatch.setenv("PATH", f"{standin}{os.pathsep}{os.environ['PATH']}")
+
+
+def _wrap_rsync(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, after: str) -> None:
+    """Wrap rsync on PATH, restoring the original PATH for the real binary
+    so openrsync's local ``--server`` child does not re-enter the wrapper."""
+    real = shutil.which("rsync")
+    assert real is not None
+    orig_path = os.environ["PATH"]
+    wrapper = tmp_path / "bin" / "rsync"
+    wrapper.parent.mkdir(exist_ok=True)
+    wrapper.write_text(
+        f"#!/bin/sh\n"
+        f'PATH={shlex.quote(orig_path)} {shlex.quote(real)} "$@"\n'
+        f"status=$?\n"
+        f"{after}\n"
+        f"exit $status\n",
+        encoding="utf-8",
+    )
+    wrapper.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{wrapper.parent}{os.pathsep}{orig_path}")
 
 
 def _restored(target: Path) -> dict[str, str]:
@@ -1080,14 +1101,7 @@ class TestTool:
         stays empty."""
         create_backup(database, log=None)
         push_backup(database, repository, log=None)
-        # an rsync that says when it has run
-        wrapper = tmp_path / "bin" / "rsync"
-        wrapper.parent.mkdir()
-        wrapper.write_text(
-            f'#!/bin/sh\n{shutil.which("rsync")} "$@"\necho "rsync has run"\n', encoding="utf-8"
-        )
-        wrapper.chmod(0o755)
-        monkeypatch.setenv("PATH", f"{wrapper.parent}{os.pathsep}{os.environ['PATH']}")
+        _wrap_rsync(tmp_path, monkeypatch, 'echo "rsync has run"')
         script = Path(main.__code__.co_filename)
         result = subprocess.run(
             [
@@ -1116,15 +1130,11 @@ class TestTool:
     def test_backup_command_flushes_summary_before_push_rsync_in_a_redirect(
         self, database, repository, tmp_path, monkeypatch
     ):
-        wrapper = tmp_path / "bin" / "rsync"
-        wrapper.parent.mkdir()
-        wrapper.write_text(
-            f'#!/bin/sh\n{shutil.which("rsync")} "$@"\n'
-            'case " $* " in *" --progress "*) echo "push rsync ran" ;; esac\n',
-            encoding="utf-8",
+        _wrap_rsync(
+            tmp_path,
+            monkeypatch,
+            'case " $* " in *" --progress "*) echo "push rsync ran" ;; esac',
         )
-        wrapper.chmod(0o755)
-        monkeypatch.setenv("PATH", f"{wrapper.parent}{os.pathsep}{os.environ['PATH']}")
         script = Path(main.__code__.co_filename)
         # both streams into one pipe, as a `> log 2>&1` redirect merges them
         result = subprocess.run(
@@ -1168,14 +1178,7 @@ class TestStreams:
         self, database, repository, tmp_path, monkeypatch, capfd
     ):
         create_backup(database, log=None)
-        # an rsync that marks its own standard output after every run
-        wrapper = tmp_path / "bin" / "rsync"
-        wrapper.parent.mkdir()
-        wrapper.write_text(
-            f'#!/bin/sh\n{shutil.which("rsync")} "$@"\necho "rsync has run"\n', encoding="utf-8"
-        )
-        wrapper.chmod(0o755)
-        monkeypatch.setenv("PATH", f"{wrapper.parent}{os.pathsep}{os.environ['PATH']}")
+        _wrap_rsync(tmp_path, monkeypatch, 'echo "rsync has run"')
         assert main(["push", str(database), "--destination", repository]) == 0
         captured = capfd.readouterr()
         assert captured.out == ""
@@ -1221,16 +1224,7 @@ class TestStreams:
         """``--quiet`` on every subcommand: nothing is reported, the output
         rsync prints included, and the outcome a command otherwise only
         reports is then stated on stdout."""
-        # an rsync that marks its own standard output after every run
-        wrapper = tmp_path / "bin" / "rsync"
-        wrapper.parent.mkdir()
-        wrapper.write_text(
-            f'#!/bin/sh\n{shutil.which("rsync")} "$@"\nstatus=$?\n'
-            'echo "rsync has run"\nexit $status\n',
-            encoding="utf-8",
-        )
-        wrapper.chmod(0o755)
-        monkeypatch.setenv("PATH", f"{wrapper.parent}{os.pathsep}{os.environ['PATH']}")
+        _wrap_rsync(tmp_path, monkeypatch, 'echo "rsync has run"')
         target = tmp_path / "restored"
         commands = [
             ["create", str(database), "--quiet"],
