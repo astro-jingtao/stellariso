@@ -40,6 +40,9 @@ on stderr and keep stdout for each command's result (the rule in full:
   migrate-manifests: the database move/merge transport.
 - `db_backup.py` — `backup`, `create`, `push`, `list`, `verify`,
   `restore`: versioned cold backups over rsync alone.
+- `probe_channels.py` — reports which upstream channels (MIST, Padova
+  VizieR mirrors, PARSEC CMD) this machine can reach with the builder's
+  HTTP client.
 - `fetch_parsec_isochrones.py` — one CMD form submission outside any
   database build (table + full acquisition record).
 - `check_mist_physics.py`, `check_padova_physics.py` — physics
