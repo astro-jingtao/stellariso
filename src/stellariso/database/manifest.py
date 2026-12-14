@@ -41,7 +41,7 @@ Reading is version-tolerant, writing is not:
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import json
@@ -52,6 +52,7 @@ from stellariso.progress import reporter, say_err
 
 __all__ = [
     "SCHEMA",
+    "ManifestHeader",
     "ManifestUpgradeFailure",
     "ManifestUpgradeReport",
     "is_v2",
@@ -67,6 +68,44 @@ __all__ = [
 
 #: The manifest schema every write path produces.
 SCHEMA = "stellariso-manifest/2"
+
+
+@dataclass(frozen=True)
+class ManifestHeader:
+    """The identity half of a product manifest: everything but parts.
+
+    One attribute per top-level manifest key; ``to_manifest`` stamps the
+    schema version and appends the empty parts table.
+    """
+
+    family: str
+    release: str
+    label: str
+    kind: str
+    source_class: str
+    note: str
+    format: str
+    references: tuple[str, ...] = ()
+    family_section: Mapping | None = None
+
+    def to_manifest(self) -> dict:
+        """A fresh manifest skeleton with no parts recorded yet."""
+        out: dict = {
+            "schema": SCHEMA,
+            "family": self.family,
+            "release": self.release,
+            "label": self.label,
+            "kind": self.kind,
+            "source_class": self.source_class,
+            "note": self.note,
+            "format": self.format,
+            "references": list(self.references),
+            "parts": {},
+        }
+        if self.family_section is not None:
+            out["family_section"] = dict(self.family_section)
+        return out
+
 
 #: Top-level keys of the legacy shapes that v2 carries inside ``parts``
 #: (dropped by the upgrade; preserved verbatim by the read bridge).

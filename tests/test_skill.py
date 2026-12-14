@@ -44,6 +44,15 @@ class TestSkillDirectory:
         assert (skills_root / "SKILL-DEPLOY.md").is_file()
         assert (skill_directory().parent / "meta.yaml").is_file()
 
+    def test_python_dash_m_entry_point(self):
+        out = subprocess.run(
+            [sys.executable, "-m", "stellariso.skills"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert "SKILL-DEPLOY.md" in out.stdout
+
 
 class TestWheelContainsSkill:
     def test_wheel_includes_skill_files(self, tmp_path):
@@ -76,4 +85,6 @@ class TestWheelContainsSkill:
         assert "stellariso/skills/stellariso/skill/references/point-queries.md" in names
         assert "stellariso/skills/stellariso/meta.yaml" in names
         assert "stellariso/skills/SKILL-DEPLOY.md" in names
+        assert "stellariso/skills/__init__.py" in names
+        assert "stellariso/skills/__main__.py" in names
         assert "stellariso/skill.py" in names
