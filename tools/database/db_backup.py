@@ -46,7 +46,6 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable
 from pathlib import Path
-import subprocess
 import sys
 
 from stellariso.database.backup import (
@@ -240,9 +239,6 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except subprocess.CalledProcessError as exc:
-        print(f"error: rsync exited with status {exc.returncode}", file=sys.stderr)
-        return 2
     except (
         NotADirectoryError,
         FileExistsError,

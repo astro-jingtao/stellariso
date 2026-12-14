@@ -38,6 +38,8 @@ on stderr and keep stdout for each command's result (the rule in full:
   declared design (`db_status.md`/`.json`).
 - `db_transfer.py` — export, rsync, merge, verify, refresh, and
   migrate-manifests: the database move/merge transport.
+- `db_backup.py` — `backup`, `create`, `push`, `list`, `verify`,
+  `restore`: versioned cold backups over rsync alone.
 - `fetch_parsec_isochrones.py` — one CMD form submission outside any
   database build (table + full acquisition record).
 - `check_mist_physics.py`, `check_padova_physics.py` — physics

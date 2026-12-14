@@ -174,6 +174,27 @@ class TestModes:
             SignatureCache(tmp_path)
 
 
+class TestScopedInvalidation:
+    def test_peek_forget_and_forget_prefixes(self, tmp_path: Path):
+        p1 = tmp_path / "mist" / "v1.2" / "a" / "f1.dat"
+        p2 = tmp_path / "mist" / "v1.2" / "b" / "f2.dat"
+        p1.parent.mkdir(parents=True)
+        p2.parent.mkdir(parents=True)
+        p1.write_bytes(b"one")
+        p2.write_bytes(b"two")
+
+        cache = SignatureCache(tmp_path)
+        assert cache.peek(p1) is None
+        d1 = cache.sha256(p1)
+        d2 = cache.sha256(p2)
+        assert cache.peek(p1) == d1
+        assert cache.forget(p1) == 1
+        assert cache.peek(p1) is None
+        assert cache.peek(p2) == d2
+        assert cache.forget_prefixes(["mist/v1.2/b"]) == 1
+        assert cache.peek(p2) is None
+
+
 class TestCrossOsKeys:
     """The store's cross-OS contract: keys are POSIX-relative on every
     OS, so a store written under one OS reads back under another."""

@@ -454,6 +454,16 @@ def merge_database(
     if selected:
         log(f"finished merging {len(selected)} product(s) in {progress.seconds} s")
 
+    touched = (
+        set(report.merged_products)
+        | set(report.built_products)
+        | {product for product, _ in report.completed_parts}
+    )
+    if touched:
+        target_cache = SignatureCache(target)
+        target_cache.forget_prefixes(touched)
+        target_cache.save_if_dirty()
+
     refresh_database(target, log=log)
     return report
 

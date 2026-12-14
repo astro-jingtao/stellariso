@@ -51,9 +51,10 @@ planning ("touch nothing") and of the transfer scans.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 import os
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from file_quick_signature.remapper import AbsoluteToRelativeRemapper
 from file_quick_signature.store import SignatureStore
@@ -169,6 +170,57 @@ class SignatureCache:
         value = compute()
         self._record(key, name, value)
         return value
+
+    def peek(self, path: str | Path) -> str | None:
+        """The recorded sha256 when the quick signature hits, or ``None``
+        without reading the file.
+
+        Parameters
+        ----------
+        path : str or pathlib.Path
+            The file to look up in the cache.
+        """
+        key = self._store.signature(str(path))
+        entry = self._store.data.get(key)
+        if entry is not None and "sha256" in entry:
+            return entry["sha256"]
+        return None
+
+    def forget(self, path: str | Path) -> int:
+        """Remove every cached entry whose relative path matches ``path``.
+
+        Parameters
+        ----------
+        path : str or pathlib.Path
+            File path under the database root to invalidate.
+        """
+        rel = self._remapper.remap(os.path.realpath(str(path)))
+        prefix = f"{rel}_"
+        victims = [k for k in self._store.data if k.startswith(prefix)]
+        for k in victims:
+            del self._store.data[k]
+        if victims and self._writable:
+            self._dirty = True
+        return len(victims)
+
+    def forget_prefixes(self, prefixes: Iterable[str]) -> int:
+        """Remove every cached entry under any of the relative directory
+        prefixes (POSIX form, e.g. ``"mist/v1.2/feh_p0.00"``).
+
+        Parameters
+        ----------
+        prefixes : iterable of str
+            Relative directory prefixes under the database root.
+        """
+        normalized = tuple(p.strip("/").replace("\\", "/") + "/" for p in prefixes if p)
+        if not normalized:
+            return 0
+        victims = [k for k in self._store.data if k.startswith(normalized)]
+        for k in victims:
+            del self._store.data[k]
+        if victims and self._writable:
+            self._dirty = True
+        return len(victims)
 
     def remember(self, path: str | Path, digest: str) -> None:
         """Record a sha256 already computed elsewhere (the streaming
