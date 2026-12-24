@@ -22,13 +22,33 @@ from stellariso.exceptions import (
     UnrecognizedFormatError,
 )
 from stellariso.isochrone import Isochrone, IsochroneSet
-from stellariso.models import BACKENDS, get_backend, parse_model_spec
+from stellariso.models import BACKENDS, Backend, get_backend, parse_model_spec
 from stellariso.provenance import Provenance
 from stellariso.warnings import NearestGridPointWarning
 
 __all__ = ["IsochroneGrid", "open_grid"]
 
 _SELECTABLE_FALLBACK = ("log_age",)
+
+
+def _files_of(backend: Backend, paths: Iterable[str | os.PathLike]) -> list[Path]:
+    """The files ``paths`` names: a directory stands for the files under
+    it the backend recognizes (the layout ``from_directory`` reads)."""
+    files: list[Path] = []
+    for path in paths:
+        p = Path(path)
+        if p.is_dir():
+            found = [
+                q
+                for q in sorted(p.rglob("*"))
+                if q.is_file() and not q.name.startswith(".") and backend.recognize(q)
+            ]
+            if not found:
+                raise UnrecognizedFormatError(f"no {backend.name} isochrone files found under {p}")
+            files.extend(found)
+        else:
+            files.append(p)
+    return files
 
 
 class IsochroneGrid:
@@ -76,9 +96,15 @@ class IsochroneGrid:
 
     @classmethod
     def from_paths(cls, model: str, paths: Iterable[str | os.PathLike]) -> IsochroneGrid:
-        """Read every file of one model product into a grid."""
+        """Read every file into a grid; a directory stands for the files
+        under it the family's backend recognizes.
+
+        The files must state one identity — one family, release and
+        physics configuration; the products of one PARSEC set differ in
+        composition only, so several of them give one grid.
+        """
         backend = get_backend(model)
-        sets = [backend.read(p) for p in paths]
+        sets = [backend.read(p) for p in _files_of(backend, paths)]
         return cls(sets)
 
     @classmethod
@@ -263,7 +289,11 @@ def open_grid(path: str | os.PathLike, model: str | None = None) -> IsochroneGri
     model : str or None, optional
         Family only (``"mist"``) or version-qualified (``"mist/1.2"``):
         that backend reads every file it recognizes under ``path``, and a
-        stated release is validated against the files' own identity.
+        stated release is validated against the files' own identity (a
+        family that addresses its sets by a collection directory takes
+        that name in place of the release: PARSEC
+        ``"parsec/v1.2S_COLIBRI_web"`` names the set whose release is the
+        whole COLIBRI chain).
         Without it, every registered backend sniffs the sources and
         exactly one must claim them (``AmbiguousFormatError`` otherwise,
         ``UnrecognizedFormatError`` if none).
@@ -276,7 +306,9 @@ def open_grid(path: str | os.PathLike, model: str | None = None) -> IsochroneGri
             if p.is_dir()
             else IsochroneGrid.from_paths(family, [p])
         )
-        if release is not None and grid.identity.release != release:
+        if release is not None and grid.identity.release != get_backend(family).resolve_release(
+            release
+        ):
             raise ValueError(
                 f"model {model!r} does not match the data: the files state "
                 f"release {grid.identity.release!r}"

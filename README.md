@@ -138,6 +138,13 @@ parsec_iso.get_logg(mass=0.8, log_age=9.0)
 # — and label= picks the product.
 db = stellariso.open_database("path/to/database")
 parsec = stellariso.construct("parsec/v1.2S_COLIBRI_web", database=db, label="mh_p0.0")
+# several products of one set as one grid (their compositions become the
+# initial_z axis): pass their directories — a directory stands for the
+# tables the reader recognizes under it
+from pathlib import Path
+
+root = Path("path/to/database/parsec/v1.2S_COLIBRI_web")
+grid = stellariso.construct("parsec/v1.2S_COLIBRI_web", paths=[root / "mh_p0.0", root / "mh_p0.1"])
 ```
 
 What the sets contain differs: TP-AGB and post-AGB rows exist in the

@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 from pathlib import Path
+import shutil
 
 import numpy as np
 import pytest
 
-from stellariso.exceptions import UnsafeInterpolationError, UnsupportedModelError
+from stellariso.exceptions import (
+    UnrecognizedFormatError,
+    UnsafeInterpolationError,
+    UnsupportedModelError,
+)
 from stellariso.facade import MistIso, UnifiedIso, construct
 from stellariso.grid import IsochroneGrid
 from stellariso.interp import interpolate_along
@@ -162,3 +167,17 @@ class TestFacade:
             construct("mist")
         with pytest.raises(ValueError, match="version-qualified"):
             construct("parsec")
+
+    def test_construct_from_directories(self, tmp_path):
+        # paths= takes directories as documented: each expands to the files
+        # the family reads under it; a directory without one is refused
+        isos = tmp_path / "isos"
+        isos.mkdir()
+        shutil.copy(FIXTURE, isos / FIXTURE.name)
+        (isos / "notes.txt").write_text("not an isochrone file", encoding="utf-8")
+        from_dir = construct("mist/1.2", paths=isos)
+        assert isinstance(from_dir, MistIso)
+        assert len(from_dir) == len(construct("mist/1.2", paths=[FIXTURE]))
+        (tmp_path / "empty").mkdir()
+        with pytest.raises(UnrecognizedFormatError, match="no mist isochrone files"):
+            construct("mist/1.2", paths=tmp_path / "empty")

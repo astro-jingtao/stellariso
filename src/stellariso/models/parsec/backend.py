@@ -27,9 +27,20 @@ from stellariso.registry import (
 from stellariso.unified import UnifiedView
 from stellariso.warnings import PhaseMappingWarning
 
-__all__ = ["PARSEC_REFERENCES", "read_parsec", "recognize_parsec"]
+__all__ = ["PARSEC_REFERENCES", "parsec_release_alias", "read_parsec", "recognize_parsec"]
 
 PARSEC_REFERENCES = references("parsec")
+
+
+def parsec_release_alias(spec: str) -> str:
+    """The release a model spec's release part names: a blueprint set key
+    (the collection directory of its products) resolves to the release its
+    tables state; anything else is taken as the release itself."""
+    from stellariso.models.parsec import blueprint as bp  # noqa: PLC0415
+
+    track_set = bp.TRACK_SETS.get(spec)
+    return track_set.release if track_set is not None else spec
+
 
 #: Releases whose archived tables state phase labels that do not follow the
 #: CMD scheme (docs/data-sources.md, the PARSEC section): the unified phase

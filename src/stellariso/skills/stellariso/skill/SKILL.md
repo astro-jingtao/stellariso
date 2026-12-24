@@ -49,8 +49,8 @@ construct("mist/1.2", paths=… or database=…) ──► MistIso / PadovaIso /
 - **R3 — Model strings are version-qualified.** `"mist/1.2"`, not
   `"mist"`: APIs that must know the release reject a bare family name.
   The stated release is validated against what the files say about
-  themselves; a mismatch raises loudly. From a database the family's
-  collection directory is accepted in place of the release
+  themselves; a mismatch raises loudly. Wherever a model is taken, a
+  family's collection directory stands in place of the release
   (`"parsec/v1.2S_COLIBRI_web"` for
   `"parsec/v1.2S +  COLIBRI S_37 + S_35 + PR16"`).
 - **R4 — stellariso does not fetch data on demand.** MIST: build a local

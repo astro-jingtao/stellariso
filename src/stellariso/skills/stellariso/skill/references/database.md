@@ -69,8 +69,10 @@ release string is (`"parsec/v1.2S +  COLIBRI S_37 + S_35 + PR16"`).
 When a release or collection holds several products, `label=` picks
 one (the refusal names the first labels and the count). A PARSEC set
 holds one product per composition and physics variant: a grid over
-several of them is built from their files
-(`IsochroneGrid.from_paths("parsec", paths)`).
+several of them is built from their directories —
+`construct("parsec/v1.2S_COLIBRI_web", paths=[db.root /
+"parsec/v1.2S_COLIBRI_web" / "mh_p0.0", ...])` (a directory stands for
+the tables under it; the compositions become the `initial_z` axis).
 
 A product's MANIFEST records the release its files state. One that
 records another release than the current design (written before a

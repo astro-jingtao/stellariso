@@ -17,16 +17,20 @@ mist = stellariso.construct("mist/1.2", database=db, label="vvcrit0.4_full_isos"
   rejected. The release is validated against what the files state — a
   mismatch raises and names the release the files actually carry.
 - Exactly one of `paths=` or `database=`; passing both raises.
-- `paths` accepts one path or an iterable of files and directories.
+- `paths` accepts one path or an iterable of files and directories (a
+  directory stands for the files the family reads under it).
 - `database` accepts a path or an open `Database`; when a release
   publishes several products (MIST rotation or column variants, PARSEC
   compositions), `label=` picks one — leaving it off with several
   candidates raises and lists the available labels.
 - Discover a PARSEC release string by opening a table you hold:
   `stellariso.open_grid(path).identity.release`, then construct with
-  `"parsec/" + that release`. From a database, the set's collection
-  directory names the same products:
-  `construct("parsec/v1.2S_COLIBRI_web", database=db, label="mh_p0.0")`.
+  `"parsec/" + that release` — or name the set by its collection
+  directory (the set key) wherever a model is taken:
+  `open_grid(product_dir, model="parsec/v1.2S_COLIBRI_web")`,
+  `construct("parsec/v1.2S_COLIBRI_web", paths=[...])`, and from a
+  database `construct("parsec/v1.2S_COLIBRI_web", database=db,
+  label="mh_p0.0")`.
 - PARSEC v1.0 and v1.1 tables state phase labels that do not follow the
   CMD scheme: reading them warns (`PhaseMappingWarning`) and `get_phase`
   repeats the source's labels — what each set's tables contain is in

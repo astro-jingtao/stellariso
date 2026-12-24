@@ -21,7 +21,7 @@ from stellariso.exceptions import UnsupportedModelError
 from stellariso.grid import IsochroneGrid
 from stellariso.interp import InterpolationRecord
 from stellariso.isochrone import IsochroneSet
-from stellariso.models import parse_model_spec
+from stellariso.models import get_backend, parse_model_spec
 from stellariso.warnings import PhaseMappingWarning
 
 __all__ = ["MistIso", "PadovaIso", "ParsecIso", "UnifiedIso", "construct"]
@@ -247,7 +247,10 @@ class ParsecIso(UnifiedIso):
         ----------
         paths : str or pathlib.Path or iterable of (str or pathlib.Path) or None, optional
             The downloaded ``output*.dat`` tables, or directories holding
-            them; required — nothing is fetched on demand.
+            them (a database product directory holds the two age grids of
+            one cell; several such directories of one set give one grid
+            over their compositions); required — nothing is fetched on
+            demand.
         """
         if paths is None:
             raise ValueError(
@@ -276,21 +279,24 @@ def construct(
     database: Database | str | Path | None = None,
     label: str | None = None,
 ) -> UnifiedIso:
-    """Build the unified point-query facade for one model product.
+    """Build the unified point-query facade for one model release.
 
     Data comes from local files or from a built database, never from the
-    network; the release stated in ``model`` is validated against what the
+    network; the release ``model`` names is validated against what the
     files state about themselves — a mismatch fails loudly.
 
     Parameters
     ----------
     model : str
-        Version-qualified: ``"mist/1.2"``, or the family's collection
-        directory when its release strings are long or absent (PARSEC:
-        ``"parsec/v1.2S_COLIBRI_web"``).
+        Version-qualified: ``"mist/1.2"``. A family that addresses its
+        sets by a collection directory takes it in place of the release
+        (PARSEC: ``"parsec/v1.2S_COLIBRI_web"`` names the set whose
+        release is the whole COLIBRI chain).
     paths : str or pathlib.Path or iterable of (str or pathlib.Path) or None, optional
-        Files or directories of the product that you hold; not together
-        with ``database``.
+        Files or directories of the release that you hold; a directory
+        expands to the files the family reads under it, and several
+        directories of one release give one grid over their products
+        (PARSEC: over compositions). Not together with ``database``.
     database : Database or str or pathlib.Path or None, optional
         A database built with ``stellariso.build_database``, given as the
         opened object or as its path; not together with ``paths``.
@@ -309,20 +315,25 @@ def construct(
             f"no unified class registered for model {model!r}; "
             f"registered families: {sorted(_REGISTRY)}"
         ) from None
+    expected = get_backend(family).resolve_release(release)
 
     if database is not None:
         if paths is not None:
             raise ValueError("pass either paths= or database=, not both")
         db = database if isinstance(database, Database) else open_database(database)
-        # the product's manifest states the release the files must state;
-        # the spec itself may name the collection instead
-        release = db.product(model, label=label).release
+        record = db.product(model, label=label)
+        if record.release != expected:
+            raise ValueError(
+                f"model {model!r}: the product's MANIFEST records release "
+                f"{record.release!r}, the current design {expected!r}; a build "
+                "pass rewrites the manifest and fetches nothing"
+            )
         grid = db.grid(model, label=label)
         obj = cls(grid.sets)
     else:
         obj = cls.construct(paths=paths)
 
-    if obj.identity.release != release:
+    if obj.identity.release != expected:
         raise ValueError(
             f"model {model!r} does not match the data: the files state "
             f"release {obj.identity.release!r}"

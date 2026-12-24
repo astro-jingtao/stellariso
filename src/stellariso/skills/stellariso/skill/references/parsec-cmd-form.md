@@ -73,12 +73,16 @@ parsec = stellariso.construct("parsec/v1.2S +  COLIBRI S_37 + S_35 + PR16", path
 
 The release string is whatever the files state about themselves;
 discover it with `stellariso.open_grid(path).identity.release` and
-construct with `"parsec/" + that release`. From a database the set's
-collection directory (the set key) names the same products and spares
-the long chain: `construct("parsec/v1.2S_COLIBRI_web", database=db,
-label="mh_p0.0")` — a set holds one product per composition and
-physics variant, so `label=` picks one; a grid over several is built
-from their files (`IsochroneGrid.from_paths("parsec", paths)`).
+construct with `"parsec/" + that release` — or name the set by its
+collection directory (the set key), which every entry takes in place of
+the release and spares the long chain. From a database:
+`construct("parsec/v1.2S_COLIBRI_web", database=db, label="mh_p0.0")` —
+a set holds one product per composition and physics variant, so
+`label=` picks one. Several products of one set as one grid come from
+their directories: `construct("parsec/v1.2S_COLIBRI_web",
+paths=[db.root / "parsec/v1.2S_COLIBRI_web" / "mh_p0.0", ...])` (a
+directory stands for the tables under it; the compositions become the
+`initial_z` axis).
 
 ## What each set's tables contain
 

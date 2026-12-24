@@ -140,12 +140,16 @@ that sentence, every MANIFEST records it, and a fetched table is refused
 unless its header carries its set's sentence. A product is addressed by
 its release (`parsec/v2.0`) or by its set key — the collection
 directory, `parsec/v1.2S_COLIBRI_web` — the form to use for the long
-chain strings; both name the same products (`db.products_for`). One set
-holds one product per composition and per value of the other axes, so
+chain strings; every entry that takes a model accepts both (`db.grid`,
+`db.product`, `construct`, `open_grid`). One set holds one product per
+composition and per value of the other axes, so
 `db.grid("parsec/<release or set key>", label="mh_p0.0")` opens one
-product; a grid over several products is built from their files
-(`IsochroneGrid.from_paths("parsec", paths)`, or `construct(...,
-paths=[...])`).
+product. A grid over several products of one set is built from their
+directories: `construct("parsec/v1.2S_COLIBRI_web",
+paths=[db.root / "parsec/v1.2S_COLIBRI_web" / label for label in
+("mh_p0.0", "mh_p0.1")])` — a directory stands for the tables the
+reader recognizes under it, and the compositions become the
+`initial_z` axis.
 
 **Columns.** 17 for the three reduced sets `v1.2S_no_colibri`, `v1.1`
 and `v1.0` (`Zini` through `label`, then `mbolmag` and the LSST ugrizY

@@ -15,24 +15,46 @@ from typing import Callable
 from stellariso.exceptions import SourceUnavailableError, UnsupportedModelError
 from stellariso.models.mist.backend import read_mist, recognize_mist
 from stellariso.models.padova.backend import read_padova, recognize_padova
-from stellariso.models.parsec.backend import read_parsec, recognize_parsec
+from stellariso.models.parsec.backend import parsec_release_alias, read_parsec, recognize_parsec
 
 __all__ = ["BACKENDS", "catalog", "get_backend", "parse_model_spec", "register_backend"]
 
 
 class Backend:
-    """One model family's entry in the registry."""
+    """One model family's entry in the registry.
 
-    def __init__(self, name: str, recognize: Callable, read: Callable) -> None:
+    ``release_alias`` maps the release part of a model spec to the release
+    the family's files state, where a set is addressed by another name
+    than its release string (PARSEC: the set key, the collection
+    directory); a family without one takes the spec as the release.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        recognize: Callable,
+        read: Callable,
+        release_alias: Callable[[str], str] | None = None,
+    ) -> None:
         self.name = name
         self.recognize = recognize
         self.read = read
+        self.release_alias = release_alias
+
+    def resolve_release(self, spec: str) -> str:
+        """The release the files state for the release part of a model spec."""
+        return self.release_alias(spec) if self.release_alias is not None else spec
 
 
 BACKENDS: dict[str, Backend] = {
     "mist": Backend(name="mist", recognize=recognize_mist, read=read_mist),
     "padova": Backend(name="padova", recognize=recognize_padova, read=read_padova),
-    "parsec": Backend(name="parsec", recognize=recognize_parsec, read=read_parsec),
+    "parsec": Backend(
+        name="parsec",
+        recognize=recognize_parsec,
+        read=read_parsec,
+        release_alias=parsec_release_alias,
+    ),
 }
 
 
