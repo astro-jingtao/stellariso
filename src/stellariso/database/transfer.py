@@ -332,11 +332,10 @@ def _build_from_sound_parts(
     for part in ok_parts:
         _copy_verified_part(s_scan, s_manifest, target_dir, part, rel)
         report.completed_parts.append((key, part.name))
+    ok_names = {p.name for p in ok_parts}
     payload = dict(s_manifest)
     payload["parts"] = {
-        name: entry
-        for name, entry in (s_manifest.get("parts") or {}).items()
-        if name in {p.name for p in ok_parts}
+        name: entry for name, entry in (s_manifest.get("parts") or {}).items() if name in ok_names
     }
     write_manifest(target_dir / "MANIFEST.json", payload)
     report.built_products.append(key)
@@ -437,6 +436,7 @@ def merge_database(
     if selected:
         log(f"merging {len(selected)} product(s) from {source} into {target}")
     progress = Progress(log, "merged", "products", total=len(selected))
+    relative_dirs = {s_scan.design.key: s_scan.design.relative_dir for _, _, s_scan in selected}
     try:
         for family, key, s_scan in selected:
             _merge_product(
@@ -451,21 +451,38 @@ def merge_database(
             progress.step()
     finally:
         shutil.rmtree(staging, ignore_errors=True)
+        _forget_landed_answers(target, report, relative_dirs)
     if selected:
         log(f"finished merging {len(selected)} product(s) in {progress.seconds} s")
 
-    touched = (
-        set(report.merged_products)
-        | set(report.built_products)
-        | {product for product, _ in report.completed_parts}
-    )
-    if touched:
-        target_cache = SignatureCache(target)
-        target_cache.forget_prefixes(touched)
-        target_cache.save_if_dirty()
-
     refresh_database(target, log=log)
     return report
+
+
+def _forget_landed_answers(
+    target: Path, report: MergeReport, relative_dirs: dict[str, str]
+) -> None:
+    """Drop the target's cached answers under every product directory the
+    merge landed files in — also when a later product aborts the merge.
+
+    A landed directory is a copy that keeps the source's modification
+    times, so its files reproduce the quick-signature keys of whatever
+    the target cached under those paths before; without this step the
+    next scan would serve those old answers without reading the files.
+    The prefixes are directories relative to the root, the form cache
+    keys are written in — not the collection/label keys the report names.
+    """
+    landed = {
+        *report.merged_products,
+        *report.built_products,
+        *(product for product, _ in report.completed_parts),
+    }
+    prefixes = {relative_dirs[key] for key in landed}
+    if not prefixes:
+        return
+    target_cache = SignatureCache(target)
+    target_cache.forget_prefixes(prefixes)
+    target_cache.save_if_dirty()
 
 
 # -- export ----------------------------------------------------------------------

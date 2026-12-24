@@ -22,6 +22,8 @@ from tools.database.db_transfer import main as transfer_main
 from stellariso.database.design import SelectionCriteria
 from stellariso.database.inventory import refresh_database
 from stellariso.database.manifest import write_manifest
+from stellariso.database.scan import scan_database
+from stellariso.database.signature_cache import SignatureCache
 from stellariso.database.transfer import (
     export_database,
     merge_database,
@@ -29,6 +31,7 @@ from stellariso.database.transfer import (
     run_rsync,
     verify_transfer,
 )
+from stellariso.integrity import sha256_file as real_sha256_file
 from stellariso.models.parsec import blueprint as bp
 from stellariso.models.parsec.cmd_form import CmdFieldSet
 from stellariso.models.parsec.design import ParsecAdapter
@@ -248,6 +251,64 @@ class TestMerge:
         db.mkdir()
         with pytest.raises(ValueError, match="same database"):
             merge_database(db, db)
+
+    @staticmethod
+    def _leave_wrong_cached_answers(target: Path, source_product: Path, rel: Path) -> None:
+        """The target held this product with these bytes and modification
+        times, was scanned, and lost the directory: its cache still answers
+        under those keys — here wrongly, which only a read of the landed
+        files can set right."""
+        shutil.copytree(source_product, target / rel)
+        scan_database(target, log=None)
+        cache_file = target / "signature_cache.json"
+        stale = json.loads(cache_file.read_text(encoding="utf-8"))
+        assert len(stale) == 2
+        cache_file.write_text(
+            json.dumps({key: {"sha256": "0" * 64} for key in stale}), encoding="utf-8"
+        )
+        shutil.rmtree(target / rel.parent)
+
+    def test_merge_forgets_stale_cached_answers_under_landed_products(self, tmp_path: Path):
+        source, target = tmp_path / "src", tmp_path / "dst"
+        cell = _cell(0.0)
+        directory = _product(source, cell)
+        rel = Path("parsec") / WEB.key / cell.label
+        self._leave_wrong_cached_answers(target, directory, rel)
+        report = merge_database(source, target, log=None)
+        assert report.merged_products == [f"{WEB.key}/{cell.label}"]
+        # the landed file reproduces the stale keys (a copy keeps the mtimes);
+        # the merge forgot them, so the answer is read from the file
+        assert SignatureCache(target).peek(target / rel / "output.dat") == _sha(
+            _table(bp.expected_log_ages())
+        )
+        entries = json.loads((target / "signature_cache.json").read_text(encoding="utf-8"))
+        assert all(e["sha256"] != "0" * 64 for e in entries.values())
+
+    def test_aborted_merge_still_forgets_what_landed(self, tmp_path: Path, monkeypatch):
+        source, target = tmp_path / "src", tmp_path / "dst"
+        first, second = sorted((_cell(0.0), _cell(-1.0)), key=lambda c: c.label)
+        landed = _product(source, first)
+        _product(source, second)
+        rel = Path("parsec") / WEB.key / first.label
+        self._leave_wrong_cached_answers(target, landed, rel)
+        staged = []
+
+        def failing_staged_hash(path, *args, **kwargs):
+            digest = real_sha256_file(path, *args, **kwargs)
+            if ".staging" in Path(path).parts:
+                staged.append(Path(path).name)
+                if len(staged) == 3:  # the first file of the second product
+                    return "0" * 64
+            return digest
+
+        monkeypatch.setattr("stellariso.database.transfer.sha256_file", failing_staged_hash)
+        with pytest.raises(ValueError, match="fails its recorded sha256"):
+            merge_database(source, target, log=None)
+        assert (target / rel / "output.dat").exists()  # the first product landed
+        assert not (target / "parsec" / WEB.key / second.label).exists()
+        entries = json.loads((target / "signature_cache.json").read_text(encoding="utf-8"))
+        assert [k for k in entries if k.startswith(rel.as_posix() + "/")] == []
+        assert SignatureCache(target).peek(target / rel / "output.dat") is None
 
 
 def _mist_product(db: Path, label: str = "vvcrit0.4_full_isos", release: str = "1.2"):

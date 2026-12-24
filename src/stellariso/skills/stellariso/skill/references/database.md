@@ -84,8 +84,11 @@ stellariso.refresh_database("target-db")  # regenerate root artifacts
 
 `merge_database` copies selected products in through a verified
 pure-copy channel (checksums compared; conflicts reported, never
-overwritten silently). `refresh_database` regenerates the root
-inventory, README, and status report from the products present.
+overwritten silently) and forgets the target's cached answers under
+every product directory it lands files in (landed copies keep the
+source's mtimes), so their next scan reads them. `refresh_database`
+regenerates the root inventory, README, and status report from the
+products present.
 
 A copy of the whole database carries `signature_cache.json` along:
 after a copy that keeps the mtimes, delete that file on the new
