@@ -107,6 +107,10 @@ repository's `docs/data-sources.md`):
 - v2.0 log-age tables above 50 MB are served gzipped under the plain
   `output.dat` name and stored as served; the reader detects gzip by
   content.
+- The log-age values carry the server's numbers: from log age 8.32 on
+  they drift by up to 5×10⁻⁵ (9.00002, not 9.0), so an exact selection at
+  `log_age=9.0` finds no isochrone — use `selection="nearest"` (it warns
+  and records the substitution) or a tabulated value.
 
 ## Politeness and scale
 

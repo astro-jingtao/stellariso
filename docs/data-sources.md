@@ -192,6 +192,13 @@ the statement. The same two sets are marked unavailable on the form
 label 0 on every row, the most massive stars included (343 Msun on the
 3 Myr isochrone of the web set): the source's labels, kept as printed.
 
+**Age values.** The log-age tables' `logAge` column carries the server's
+own numbers: exact to the fifth decimal from 6.60 to 8.30, then drifting
+by up to 5×10⁻⁵ (8.32001, 9.00002, 10.12005), so an exact selection at
+log age 9.0 finds no isochrone — `selection="nearest"` returns 9.00002
+with its warning. The linear-age tables' values are log10 of the
+10⁵-yr steps (5.00000, 5.30103, … 6.60206).
+
 **Gzip.** The server gzips every output above 50 MB whatever
 `output_gzip` says, under the plain `output.dat` name: all 297 archived
 v2.0 log-age tables are gzip files (4.97 GB as stored) and every other
