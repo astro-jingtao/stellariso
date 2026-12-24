@@ -6,6 +6,7 @@ Notable changes, newest first.
 
 ### Fixed
 - The scoped cache invalidation of a merge removed nothing: it named the landed products by their collection/label key while cache keys are paths relative to the database root (family first), so a landed product whose path held stale answers in the target's `signature_cache.json` was served them by the next scan. `merge_database` now forgets the landed directories' answers, and does so also when a later product aborts the merge.
+- The documented meaning of the PARSEC `Mloss` column: it is the instantaneous mass-loss rate in Msun/yr, negative while the star loses mass — not the integrated mass lost, which the tables give as `Mini - Mass`. Verified on the mirrored COLIBRI tables; stated in `docs/parsec/cmd-form.md`, `docs/data-sources.md`, and the unified-parameter registry.
 
 ## 2026-12-13
 

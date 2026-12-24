@@ -202,6 +202,22 @@ The two pre-PARSEC Padova isochrone generations, published as static CDS/VizieR 
   9=post-AGB) `McoreTP` `C_O` ... plus the photometric magnitudes; every
   isochrone block is introduced by a repeated column-name comment line and
   the file ends with `#isochrone terminated`.
+- The CMD 3.9 `Mloss` column is the instantaneous mass-loss rate in
+  Msun/yr, negative while the star loses mass — not a cumulative mass,
+  which the tables give as `Mini - Mass`. Verified on the 129 mirrored
+  COLIBRI tables (2026-12-25; 2.1 million TP-AGB rows): every value is
+  negative; along one TP-AGB the magnitude sawtooths with the
+  thermal-pulse cycles in step with the luminosity (about 1e-8 to 1e-6
+  Msun/yr at log age 9.8, solar Z) while `Mini - Mass` rises from 0.14
+  to 0.55 Msun; the per-phase medians are 3e-13 (main sequence), 3e-10
+  (RGB, the header's Reimers law), 2e-8 (early AGB) and 1e-6 to 2e-6
+  (TP-AGB); `-1.0e-30` marks the post-AGB placeholder rows; in the S_07,
+  S_35 and web sets the TP-AGB rate reaches 1e-3 to 5 Msun/yr near the
+  tip of the most luminous tracks (9 rows above 1 Msun/yr, all in S_07)
+  — upstream values, preserved verbatim. Marigo et al. (2017) list the
+  mass-loss rate among the tabulated TP-AGB properties, and the help
+  page's predecessor column `logMdot` is "the log10 of the mass loss
+  rate in Msun/year"; no page of the service defines `Mloss` itself.
 - Older CMD isochrone tables (the documented Girardi-readme layout, no
   version echo): `log(age/yr)`, `M_ini`, `M_act`, `logL/Lo`, `logTe`,
   `logG`, magnitudes, `int_IMF`, `C/O`, `M_hec`, `logMdot`, with

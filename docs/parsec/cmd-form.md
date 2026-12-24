@@ -268,7 +268,7 @@ tables; note the help page's column list is stale — it still documents
 | `C_O` | photospheric C/O (ZAMS value printed before the TP-AGB) |
 | `period0`..`period4` | LPV pulsation periods per `kind_LPV` (0 = none) |
 | `pmode` | dominant pulsation mode order (−1 = none) |
-| `Mloss` | integrated mass lost (Msun; replaces the help page's `logMdot` rate) |
+| `Mloss` | instantaneous mass-loss rate in Msun/yr, negative while the star loses mass (tabulated in every phase; `-1.0e-30` = no value); it replaces the help page's `logMdot`, the log10 of the same rate — see `data-sources.md` for the verification on real tables |
 | `tau1m` | unmapped auxiliary quantity (left native) |
 | `X`, `Y` | current surface H and He mass fractions (Y drifts along the isochrone; equals the initial Y = 0.2485 + 1.78 Zini at the ZAMS) |
 | `Xc`, `Xn`, `Xo`, `Cexcess`, `Z` | central abundances, carbon excess, current surface Z (kept native, no unified mapping) |
