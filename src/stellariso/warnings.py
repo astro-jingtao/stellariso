@@ -44,7 +44,9 @@ class DeprecatedReleaseWarning(StellarIsoWarning):
 
 class PhaseMappingWarning(StellarIsoWarning):
     """A native phase code has no confident mapping to the coarse unified
-    phase scheme, or a mapping crosses phase boundaries."""
+    phase scheme, a mapping crosses phase boundaries, or the source's phase
+    labels are unreliable for the release read (docs/data-sources.md names
+    the releases; the unified phase repeats the source's labels)."""
 
 
 class ThirdPartySourceWarning(StellarIsoWarning):

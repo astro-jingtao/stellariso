@@ -11545,7 +11545,7 @@
       ]
     },
     {
-      "release": "unknown",
+      "release": "v1.1",
       "release_dir": "v1.1",
       "age_grid": {
         "log_age_low": "6.6",
@@ -11576,6 +11576,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.1",
           "format": "cmd_table_3_9"
         },
         {
@@ -11601,6 +11602,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.1",
           "format": "cmd_table_3_9"
         },
         {
@@ -11626,6 +11628,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.1",
           "format": "cmd_table_3_9"
         },
         {
@@ -11651,6 +11654,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.1",
           "format": "cmd_table_3_9"
         },
         {
@@ -11676,6 +11680,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.1",
           "format": "cmd_table_3_9"
         },
         {
@@ -11701,6 +11706,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.1",
           "format": "cmd_table_3_9"
         },
         {
@@ -11726,6 +11732,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.1",
           "format": "cmd_table_3_9"
         },
         {
@@ -11751,6 +11758,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.1",
           "format": "cmd_table_3_9"
         },
         {
@@ -11776,6 +11784,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.1",
           "format": "cmd_table_3_9"
         },
         {
@@ -11801,6 +11810,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.1",
           "format": "cmd_table_3_9"
         },
         {
@@ -11826,6 +11836,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.1",
           "format": "cmd_table_3_9"
         },
         {
@@ -11851,6 +11862,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.1",
           "format": "cmd_table_3_9"
         },
         {
@@ -11876,6 +11888,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.1",
           "format": "cmd_table_3_9"
         },
         {
@@ -11901,6 +11914,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.1",
           "format": "cmd_table_3_9"
         },
         {
@@ -11926,12 +11940,13 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.1",
           "format": "cmd_table_3_9"
         }
       ]
     },
     {
-      "release": "unknown",
+      "release": "v1.0",
       "release_dir": "v1.0",
       "age_grid": {
         "log_age_low": "6.6",
@@ -11962,6 +11977,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.0",
           "format": "cmd_table_3_9"
         },
         {
@@ -11987,6 +12003,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.0",
           "format": "cmd_table_3_9"
         },
         {
@@ -12012,6 +12029,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.0",
           "format": "cmd_table_3_9"
         },
         {
@@ -12037,6 +12055,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.0",
           "format": "cmd_table_3_9"
         },
         {
@@ -12062,6 +12081,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.0",
           "format": "cmd_table_3_9"
         },
         {
@@ -12087,6 +12107,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.0",
           "format": "cmd_table_3_9"
         },
         {
@@ -12112,6 +12133,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.0",
           "format": "cmd_table_3_9"
         },
         {
@@ -12137,6 +12159,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.0",
           "format": "cmd_table_3_9"
         },
         {
@@ -12162,6 +12185,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.0",
           "format": "cmd_table_3_9"
         },
         {
@@ -12187,6 +12211,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.0",
           "format": "cmd_table_3_9"
         },
         {
@@ -12212,6 +12237,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.0",
           "format": "cmd_table_3_9"
         },
         {
@@ -12237,6 +12263,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.0",
           "format": "cmd_table_3_9"
         },
         {
@@ -12262,6 +12289,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.0",
           "format": "cmd_table_3_9"
         },
         {
@@ -12287,6 +12315,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.0",
           "format": "cmd_table_3_9"
         },
         {
@@ -12312,6 +12341,7 @@
             "isoc_lageupp": "10.13",
             "isoc_dlage": "0.02"
           },
+          "verify_header": "PARSEC isochrones, release v1.0",
           "format": "cmd_table_3_9"
         }
       ]

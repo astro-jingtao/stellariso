@@ -250,6 +250,15 @@ and the physics switches actually applied (TP cycles, Reimers η, LPV
 prescription, photometric system, BC library, dust, IMF, output kind).
 The server's echo is authoritative over the request payload.
 
+The release is stated in one of two sentences: `# isochrones based on
+PARSEC release <chain>` (the COLIBRI chains and v2.0; the v2.0 line
+carries a trailing space) or, for the v1.1 and v1.0 sets, `# PARSEC
+isochrones, release v1.0 (Bressan et al. 2012)`. The reader takes the
+release from either (`v1.0` from the second), and a fetched table whose
+header lacks its set's sentence is refused. Which columns and phases
+each set's tables carry is recorded in
+[../data-sources.md](../data-sources.md).
+
 The real 3.9 column vocabulary (verified against server-computed
 tables; note the help page's column list is stale — it still documents
 `M_hec`/`logMdot`, which no real 3.9 output carries):
@@ -286,7 +295,9 @@ intermediate/massive stars); 3 = RGB (or the quick red-giant stage for
 intermediate/massive stars); 4 = core He burning (low-mass stars, or
 the initial CHeB stage); 5 = CHeB, blueward Cepheid loop; 6 = CHeB,
 redward Cepheid loop; 7 = EAGB (or a quick red-giant stage for massive
-stars); 8 = TP-AGB; 9 = post-AGB.
+stars); 8 = TP-AGB; 9 = post-AGB. Labels 8 and 9 exist in the COLIBRI
+chains only, and the v1.0 and v1.1 tables do not follow this scheme
+([../data-sources.md](../data-sources.md) states both).
 
 Two data caveats from the FAQ: around log(age/yr) ≈ 9.15 the AGB
 boosting effect produces very populated or multiple AGB sequences (a

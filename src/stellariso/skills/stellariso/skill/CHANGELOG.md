@@ -4,6 +4,14 @@ Notable changes, newest first.
 
 ## 2026-12-25
 
+### Added
+- Products of a database are addressed by their collection directory as well as by their release: `Database.product(model, label=None)` selects one product for a `family/release` or `family/<collection>` model, and `Database.grid`, `Database.provenance`, `Database.products_for` and `construct(..., database=)` accept both forms — `parsec/v1.2S_COLIBRI_web` beside `parsec/v1.2S +  COLIBRI S_37 + S_35 + PR16`. `ProductRecord.collection` is the collection directory. A collection or release with several products and no `label=` refuses naming the first labels and the count (the list was unbounded).
+- Reading a PARSEC v1.0 or v1.1 table warns with `PhaseMappingWarning` and the set's provenance carries the statement: the phase labels of these two sets do not follow the CMD scheme (main-sequence rows labelled 0; from log age about 7.4 to 9.2 no isochrone carries any other label), on every archived table. The labels are kept verbatim and the unified `phase` repeats them. `references/parsec-cmd-form.md` and `docs/data-sources.md` state what each set's tables contain (columns, phase content, gzip storage).
+
+### Changed
+- The PARSEC v1.0 and v1.1 sets carry their version as the release identity (`v1.0`, `v1.1`): their tables state it as "PARSEC isochrones, release v1.0 (Bressan et al. 2012)", a sentence the reader now parses; the blueprint, the form catalog and the manifests say `v1.0`/`v1.1` where they said `unknown`, and a fetched table of these sets is refused unless its header carries that sentence. A manifest written before this change is reported by the scan under its product and rewritten by the next build pass, which fetches nothing for it; `construct(database=)` refuses the disagreement until then, and a merge skips such a source product.
+- `build_database` rewrites the MANIFEST of a complete product that records another release than the current design, and its dry run lists such products.
+
 ### Fixed
 - The scoped cache invalidation of a merge removed nothing: it named the landed products by their collection/label key while cache keys are paths relative to the database root (family first), so a landed product whose path held stale answers in the target's `signature_cache.json` was served them by the next scan. `merge_database` now forgets the landed directories' answers, and does so also when a later product aborts the merge.
 - The documented meaning of the PARSEC `Mloss` column: it is the instantaneous mass-loss rate in Msun/yr, negative while the star loses mass — not the integrated mass lost, which the tables give as `Mini - Mass`. Verified on the mirrored COLIBRI tables; stated in `docs/parsec/cmd-form.md`, `docs/data-sources.md`, and the unified-parameter registry.

@@ -12,7 +12,9 @@ then, product by product:
   pause in between);
 - the product's MANIFEST is rewritten as clean v2 — kept parts carry
   over untouched, fetched parts are added, and the family's own section
-  and identity fields come from the adapter;
+  and identity fields come from the adapter; a complete product whose
+  MANIFEST states another release than the design gets the same rewrite
+  and fetches nothing;
 - package products are extracted when the builder is asked to (the
   archive itself always stays; ``Database.grid`` also extracts on
   demand, verifying the recorded sha256 first).
@@ -145,6 +147,15 @@ def _complete_product(
         manifest["n_data_files"] = n_data_files
         manifest["extracted"] = n_data_files > 0
     manifest["parts"] = parts
+    _write_product_manifest(design, directory, manifest, adapter)
+
+
+def _write_product_manifest(
+    design: ProductDesign, directory: Path, manifest: dict, adapter: FamilyAdapter
+) -> None:
+    """Write one product's MANIFEST as clean v2: the parts and extraction
+    state as given, the identity fields and the family's own section
+    from the design."""
     payload = strip_legacy(dict(manifest))
     payload.update(
         {
@@ -191,6 +202,17 @@ def _dry_run(
             )
             for scan in review:
                 log(f"  {scan.design.relative_dir}: {scan.detail()}")
+        stale = [s for s in fam.products.values() if s.manifest_release_is_stale]
+        if stale:
+            log(
+                f"{family}: {len(stale)} product(s) whose MANIFEST states another "
+                "release than the design (a build rewrites them; no part is fetched):"
+            )
+            for scan in sorted(stale, key=lambda s: s.design.relative_dir):
+                log(
+                    f"  {scan.design.relative_dir}: {scan.recorded_release!r} -> "
+                    f"{scan.design.release!r}"
+                )
         if submit:
             designed_count = fam.designed_count
             log(
@@ -223,7 +245,9 @@ def build_database(
     """Build (or complete) a local database to every family's committed
     fetch stage (a staged source commits to a subset of its declared
     design; the scan still measures the whole design, so the gap stays
-    visible in the two-state report).
+    visible in the two-state report). A complete product whose MANIFEST
+    states another release than the current design gets its MANIFEST
+    rewritten from the design; no part of it is fetched.
 
     Verification is never skippable: every recorded sha256 is checked on
     every run, and every content-based conformance check runs; the cache
@@ -303,7 +327,17 @@ def build_database(
                 )
                 continue
             if not scan.missing_parts:
-                log(f"keep verified {scan.design.relative_dir}")
+                if scan.manifest_release_is_stale:
+                    directory = root / scan.design.relative_dir
+                    _write_product_manifest(
+                        scan.design, directory, read_manifest(directory / "MANIFEST.json"), adapter
+                    )
+                    log(
+                        f"rewrote the MANIFEST of {scan.design.relative_dir}: release "
+                        f"{scan.recorded_release!r} -> {scan.design.release!r}"
+                    )
+                else:
+                    log(f"keep verified {scan.design.relative_dir}")
                 continue
             _complete_product(root, adapter, scan, kit, extract=extract, log=log)
             log(f"fetched {scan.design.relative_dir}")

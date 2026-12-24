@@ -10,6 +10,7 @@ from __future__ import annotations
 import gzip as _gzip
 import io
 from pathlib import Path
+import warnings
 
 import pytest
 
@@ -20,14 +21,36 @@ from stellariso.exceptions import (
 )
 from stellariso.facade import ParsecIso, construct
 from stellariso.grid import IsochroneGrid
+from stellariso.models.parsec import blueprint as bp
 from stellariso.models.parsec.backend import read_parsec
 from stellariso.models.parsec.reader import parse_parsec_cmd
+from stellariso.warnings import PhaseMappingWarning
 
 FIXTURES = Path(__file__).parent.parent / "data" / "parsec" / "cmd_form"
 REAL = FIXTURES / "output_table.dat"
 GRID = FIXTURES / "output_grid.dat"
 EMPTY = FIXTURES / "output_empty.dat"
 RELEASE = "v1.2S +  COLIBRI S_37 + S_35 + PR16"
+TRACK_SETS = bp.TRACK_SETS
+
+
+def _with_release_sentence(sentence: str) -> str:
+    """The real capture with its release sentence replaced by another."""
+    text = REAL.read_text(encoding="utf-8")
+    old = f"# isochrones based on PARSEC release {RELEASE}"
+    assert old in text
+    return text.replace(old, f"# {sentence}")
+
+
+def _sentence_of(track_set: bp.TrackSet) -> str:
+    """The header sentence a set's tables state their release in, built
+    from the set's release; the set's verify_header must be part of it."""
+    if track_set.verify_header.startswith("PARSEC isochrones, release"):
+        sentence = f"{track_set.verify_header} (Bressan et al. 2012)"
+    else:
+        sentence = f"isochrones based on PARSEC release {track_set.release}"
+    assert track_set.verify_header in sentence
+    return sentence
 
 
 class TestRealTable:
@@ -53,6 +76,47 @@ class TestRealTable:
         assert facts["eta_reimers"] == 0.2
         assert facts["photsys"] == "UBVRIJHK"
         assert facts["imf"].startswith("Kroupa (2001, 2002)")
+
+    def test_release_stated_in_the_older_sentence(self, tmp_path):
+        # the v1.1/v1.0 tables state their release in another sentence,
+        # "# PARSEC isochrones, release v1.0 (Bressan et al. 2012)": the
+        # version alone is the release, the citation is not part of it
+        text = _with_release_sentence("PARSEC isochrones, release v1.0 (Bressan et al. 2012)")
+        table = tmp_path / "v1.0_shaped.dat"
+        table.write_text(text, encoding="utf-8")
+        parsed = parse_parsec_cmd(table)
+        assert parsed.facts["release"] == "v1.0"
+        # the phase labels of these releases are unreliable: every read
+        # says so, and the set's provenance carries the statement
+        with pytest.warns(PhaseMappingWarning, match="PARSEC v1.0 tables"):
+            set_ = read_parsec(table)
+        assert set_.identity.release == "v1.0"
+        assert any("unreliable for this release" in t for t in set_.provenance.transformations)
+        with pytest.warns(PhaseMappingWarning, match="PARSEC v1.0 tables"):
+            parsec = construct("parsec/v1.0", paths=[table])
+        assert parsec.identity.release == "v1.0"
+        with (
+            pytest.raises(ValueError, match="does not match the data"),
+            pytest.warns(PhaseMappingWarning, match="PARSEC v1.0 tables"),
+        ):
+            construct("parsec/v1.1", paths=[table])
+        # the other releases read without it
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            read_parsec(REAL)
+        # the chain sentence still yields its whole chain, a trailing
+        # space included (the v2.0 echo carries one)
+        v20 = io.StringIO(_with_release_sentence("isochrones based on PARSEC release v2.0 "))
+        assert parse_parsec_cmd(v20).facts["release"] == "v2.0"
+
+    @pytest.mark.parametrize("key", sorted(TRACK_SETS))
+    def test_every_set_release_round_trips_through_its_header_sentence(self, key):
+        # the reader and the blueprint agree on what each set's header
+        # states: the set's own verify_header, in its sentence, parses
+        # back to the set's release
+        ts = TRACK_SETS[key]
+        parsed = parse_parsec_cmd(io.StringIO(_with_release_sentence(_sentence_of(ts))))
+        assert parsed.facts["release"] == ts.release
 
     def test_block_carries_per_row_keying_columns(self):
         parsed = parse_parsec_cmd(REAL)

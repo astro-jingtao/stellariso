@@ -54,6 +54,8 @@ Seven concepts; the first four are data, the last three are operations:
 
 `<collection>` is the directory second level: the release for package families (MIST `1.2`), the set key for form families (PARSEC `v1.2S_COLIBRI_web`). The manifest identity triple is `(family, release, label)`; for PARSEC the release string is the model-spec release, distinct from the set key.
 
+**Addressing a product.** `Database.product(model, label=)` selects one product and `Database.grid`, `Database.provenance` and `construct(..., database=)` go through it; `Database.products_for(family, release)` lists. The `model` is `family/release` (`"mist/1.2"`, `"parsec/v2.0"`) or `family/<collection>` (`"parsec/v1.2S_COLIBRI_web"`): both name the same products, and the collection form is the one to use where a family's release strings are long or were ever absent — PARSEC's are its file headers' echo, a whole COLIBRI chain for the web set. A release or collection that publishes several products (rotation sets, compositions) needs `label=` to pick one; without it the choice must be unique, and the refusal names the first labels and the count. A grid over several products of one release is built from their files (`IsochroneGrid.from_paths`). `ProductRecord.collection` is the collection directory of a product.
+
 ## The two-state model
 
 A product is **complete** exactly when every designed part is `ok`; otherwise it is **incomplete**. The finer outcomes live in per-part verdicts, never in product-level status names:
@@ -123,7 +125,7 @@ stellariso.build_database("path/to/database", dry_run=True)  # the plan, nothing
 python tools/database/build_database.py <db> [--dry-run] [--families padova ...]
 ```
 
-One loop serves every family. It scans first, then per product: needs-review products are skipped with a NOTICE; every missing part of a clean product is fetched through its family adapter (an archive download, or one form submission with a polite pause between submissions); the MANIFEST is rewritten as clean v2 (kept parts carry over untouched). Verified parts are never re-acquired — a form job is server-side compute, and a re-run only completes what is missing. `models=` limits the build to given families; `session=` supplies the HTTP session; `cache=False` bypasses the quick-signature cache so every check reads the file (the force-full-check mode); `extract=False` keeps only the official archives.
+One loop serves every family. It scans first, then per product: needs-review products are skipped with a NOTICE; every missing part of a clean product is fetched through its family adapter (an archive download, or one form submission with a polite pause between submissions); the MANIFEST is rewritten as clean v2 (kept parts carry over untouched). Verified parts are never re-acquired — a form job is server-side compute, and a re-run only completes what is missing. A complete product whose MANIFEST records another release than the current design (the release identity of a set changed after the manifest was written) gets its MANIFEST rewritten from the design and fetches nothing; the scan reports such a manifest under the product (`db_status`), and the dry run lists it. `models=` limits the build to given families; `session=` supplies the HTTP session; `cache=False` bypasses the quick-signature cache so every check reads the file (the force-full-check mode); `extract=False` keeps only the official archives.
 
 **Sources and fallback.** A family whose files exist on several hosts declares them in its release catalog as an ordered list — a default base and fallback bases — and its adapter tries each file on them in that order until one delivers it; a host that failed earlier in the process is tried last from then on. The hosts are peers: the order says which is asked first, never which is more authoritative, and a file served by a later host raises no warning. The build does not assume the hosts serve identical bytes (an upstream re-release can differ, or differ on one mirror only): the URL that served each file is what its MANIFEST records, the file's own sha256 is the integrity anchor, and the release catalog's verified sha256 acts as a tripwire that warns when a fetched file hashes differently. For the legacy Padova products the order is the ADAC mirror, the canonical cdsarc host, China-VO, IUCAA, INASAN (the host list is recorded in [data-sources.md](data-sources.md)).
 
@@ -208,7 +210,7 @@ Imports one local database — or any partial copy of one; an rsync'd subset is 
 | product needing review | anything | not merged (source side) / left untouched (target side) |
 | superseded source directory | — | not merged, listed |
 
-Staging lives under `<target>/.staging/` (swept at start and at exit); after the merge the target's derived root artifacts are regenerated. The report (`MergeReport`) itemizes every outcome.
+Staging lives under `<target>/.staging/` (swept at start and at exit); after the merge the target's derived root artifacts are regenerated. The report (`MergeReport`) itemizes every outcome. A source product whose manifest records another release than the design — written before the set's release identity changed — is skipped and listed under `identity_mismatches`; a build pass on the source rewrites such manifests first.
 
 ### Verify
 

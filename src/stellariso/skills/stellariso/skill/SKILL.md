@@ -49,7 +49,10 @@ construct("mist/1.2", paths=… or database=…) ──► MistIso / PadovaIso /
 - **R3 — Model strings are version-qualified.** `"mist/1.2"`, not
   `"mist"`: APIs that must know the release reject a bare family name.
   The stated release is validated against what the files say about
-  themselves; a mismatch raises loudly.
+  themselves; a mismatch raises loudly. From a database the family's
+  collection directory is accepted in place of the release
+  (`"parsec/v1.2S_COLIBRI_web"` for
+  `"parsec/v1.2S +  COLIBRI S_37 + S_35 + PR16"`).
 - **R4 — stellariso does not fetch data on demand.** MIST: build a local
   database (`stellariso.build_database`) or pass `paths=` of files you
   hold. Legacy Padova: same — the releases are static VizieR archive
@@ -61,9 +64,10 @@ construct("mist/1.2", paths=… or database=…) ──► MistIso / PadovaIso /
 - **R5 — Warnings carry provenance.** `NearestGridPointWarning` signals
   that the returned values come from a different grid point than
   requested; `PhaseMappingWarning` from `get_phase` signals that the
-  mass straddles a phase boundary (returning `"unknown"`), or on
-  padova/1994 that a giant stage is not identifiable. Both carry
-  provenance, not noise.
+  mass straddles a phase boundary (returning `"unknown"`), on
+  padova/1994 that a giant stage is not identifiable, and at the read
+  of a PARSEC v1.0 or v1.1 table that its phase labels are unreliable.
+  Both carry provenance, not noise.
 
 ## Decision table
 
@@ -76,6 +80,7 @@ construct("mist/1.2", paths=… or database=…) ──► MistIso / PadovaIso /
 | Build, complete, or query the offline database | `build_database`, `open_database`, `construct(database=…)` | references/database.md |
 | Back a database up (versioned, incremental, rsync only) or restore a version | `tools/database/db_backup.py`, `stellariso.database.backup` | references/database.md |
 | Obtain PARSEC isochrone tables | `CmdFormClient` + `CmdFieldSet` | references/parsec-cmd-form.md |
+| Open PARSEC products of a database (one set is many products) or judge what a set's tables contain | `construct("parsec/<set key>", database=…, label=…)` | references/database.md, references/parsec-cmd-form.md |
 
 ## Workflow — point query (the common case)
 
@@ -117,6 +122,7 @@ values = iso.at(1.0, fields=["log_surface_gravity"])  # within-isochrone interpo
 stellariso.build_database("path/to/database", dry_run=True)  # the plan first
 db = stellariso.build_database("path/to/database")  # completes what is missing
 mist = stellariso.construct("mist/1.2", database=db, label="vvcrit0.4_full_isos")
+parsec = stellariso.construct("parsec/v1.2S_COLIBRI_web", database=db, label="mh_p0.0")
 ```
 
 There is no implicit cache location: `database=` is passed explicitly
@@ -145,6 +151,10 @@ out = client.fetch_output(job)  # refuses header-only tables
 Path("output1.dat").write_bytes(out.content)  # archive the table
 parsec = stellariso.construct("parsec/<release>", paths=["output1.dat"])
 ```
+
+What each set's tables contain differs — TP-AGB rows exist in the
+COLIBRI chains only, and the phase labels of the v1.0 and v1.1 sets
+are unreliable (reading them warns): references/parsec-cmd-form.md.
 
 ## Discovering names — introspect, never guess
 

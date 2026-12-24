@@ -161,6 +161,34 @@ class TestAxisApplicability:
         assert ts.n_intpc_values == N_INTPC_VALUES
 
 
+class TestReleaseIdentity:
+    @pytest.mark.parametrize("key", sorted(TRACK_SETS))
+    def test_every_set_states_its_release_and_verifies_its_echo(self, key):
+        # no set fetches unverified, and no release is a placeholder: the
+        # header substring a fetched table must echo is the set's own
+        # release inside one of the two sentences the server prints
+        ts = TRACK_SETS[key]
+        assert ts.release
+        assert ts.release != "unknown"
+        assert ts.verify_header
+        assert any(
+            ts.verify_header in sentence
+            for sentence in (
+                f"isochrones based on PARSEC release {ts.release}",
+                f"PARSEC isochrones, release {ts.release} (Bressan et al. 2012)",
+            )
+        )
+
+    @pytest.mark.parametrize(("key", "release"), [("v1.1", "v1.1"), ("v1.0", "v1.0")])
+    def test_older_sets_carry_their_version_as_release(self, key, release):
+        # "PARSEC isochrones, release v1.0 (Bressan et al. 2012)": the
+        # version is the release; the archived labels keep their prefix
+        ts = TRACK_SETS[key]
+        assert ts.verify_header == f"PARSEC isochrones, release {release}"
+        assert ts.label_prefix == f"{release}_"
+        assert Cell(set=ts, mh=0.0, omega=0.0).label.startswith(f"{release}_")
+
+
 class TestCellEnumeration:
     @pytest.mark.parametrize(
         ("key", "n"),

@@ -53,13 +53,24 @@ __all__ = [
 
 @dataclass
 class ProductScan:
-    """The two-state verdict for one designed product of one database."""
+    """The two-state verdict for one designed product of one database.
+
+    ``recorded_release`` is the release the product's MANIFEST states
+    (``None`` without a readable manifest); when it differs from the
+    design's, the manifest is stale and a build pass rewrites it.
+    """
 
     design: ProductDesign
     directory: Path | None
     parts: dict[str, PartVerdict]
     blocked_reason: str | None = None
     manifest_warning: str | None = None
+    recorded_release: str | None = None
+
+    @property
+    def manifest_release_is_stale(self) -> bool:
+        """Whether the manifest states another release than the design does."""
+        return self.recorded_release is not None and self.recorded_release != self.design.release
 
     @property
     def state(self) -> str:
@@ -238,11 +249,19 @@ def _scan_product(
 ) -> ProductScan:
     if directory is not None:
         manifest, warning = _read_product_manifest(directory)
+        recorded = manifest.get("release")
+        if warning is None and recorded is not None and recorded != design.release:
+            warning = (
+                f"MANIFEST.json states release {recorded!r}, the design {design.release!r} "
+                "(a build pass rewrites it; no part is fetched)"
+            )
         parts = {
             part.name: adapter.classify_part(design, part, directory, manifest, cache)
             for part in design.parts
         }
-        return ProductScan(design, directory, parts, manifest_warning=warning)
+        return ProductScan(
+            design, directory, parts, manifest_warning=warning, recorded_release=recorded
+        )
     parts = {part.name: PartVerdict.missing() for part in design.parts}
     expected = root / design.relative_dir
     blocked = None

@@ -226,10 +226,14 @@ class TrackSet:
     to act on (their header echo lines are boilerplate the server prints
     for every set).
 
-    ``release`` is the release identity the database and model specs use
-    (the string after ``parsec/`` in ``construct``; the catalog's release
-    strings, carried over verbatim) — distinct from ``verify_header``,
-    the substring the server's output header must echo.
+    ``release`` is the release identity the database and model specs use:
+    what the set's output header states after "PARSEC release" (the
+    COLIBRI chains state their whole chain, v2.0 states ``v2.0``, the
+    v1.1/v1.0 sets state it as "PARSEC isochrones, release v1.0"), read
+    by the reader and recorded in every manifest — distinct from
+    ``verify_header``, the substring a fetched table's header must echo,
+    and from ``key``, the collection directory that addresses the set
+    whatever the length of its release string.
     """
 
     key: str
@@ -423,7 +427,7 @@ TRACK_SETS: dict[str, TrackSet] = {
         TrackSet(
             key="v1.1",
             tier="secondary",
-            release="unknown",
+            release="v1.1",
             track_parsec=_TRACK_FIELDS["v1.1"],
             track_colibri="no",
             photsys_version=_OBC["photsys_version"],
@@ -431,7 +435,7 @@ TRACK_SETS: dict[str, TrackSet] = {
             mh_low=-2.2,
             mh_high=0.5,
             mh_window="stated for v1.1: -2.2 to +0.5",
-            verify_header=None,
+            verify_header="PARSEC isochrones, release v1.1",
             label_prefix="v1.1_",
             dust_applies=False,
             lpv_applies=False,
@@ -439,7 +443,7 @@ TRACK_SETS: dict[str, TrackSet] = {
         TrackSet(
             key="v1.0",
             tier="secondary",
-            release="unknown",
+            release="v1.0",
             track_parsec=_TRACK_FIELDS["v1.0"],
             track_colibri="no",
             photsys_version=_OBC["photsys_version"],
@@ -447,7 +451,7 @@ TRACK_SETS: dict[str, TrackSet] = {
             mh_low=-1.5,
             mh_high=0.6,
             mh_window="stated for v1.0: -1.5 to +0.6",
-            verify_header=None,
+            verify_header="PARSEC isochrones, release v1.0",
             label_prefix="v1.0_",
             dust_applies=False,
             lpv_applies=False,

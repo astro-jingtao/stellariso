@@ -267,6 +267,48 @@ class TestOpenDatabase:
         db = open_database(db_path)
         with pytest.raises(ValueError, match="pin one"):
             db.grid("mist/1.2")
+        with pytest.raises(ValueError, match="available"):
+            db.grid("mist/1.2", label="no_such_label")
+
+    def test_many_products_are_named_bounded_in_the_ambiguity_message(self, tmp_path):
+        # a collection with one product per metallicity: the message names
+        # the first labels and the count, not every label
+        root = tmp_path / "db"
+        labels = [f"mh{m:+.1f}" for m in range(-2, 8)]
+        for label in labels:
+            directory = root / "parsec" / "v1.2S_COLIBRI_web" / label
+            directory.mkdir(parents=True)
+            (directory / "MANIFEST.json").write_text(
+                json.dumps(
+                    {
+                        "family": "parsec",
+                        "release": "v1.2S +  COLIBRI S_37 + S_35 + PR16",
+                        "label": label,
+                    }
+                ),
+                encoding="utf-8",
+            )
+        db = open_database(root)
+        assert len(db.products_for("parsec", "v1.2S_COLIBRI_web")) == 10
+        assert len(db.products_for("parsec", "v1.2S +  COLIBRI S_37 + S_35 + PR16")) == 10
+        with pytest.raises(ValueError, match="has 10 products") as excinfo:
+            db.product("parsec/v1.2S_COLIBRI_web")
+        message = str(excinfo.value)
+        assert "parsec/v1.2S_COLIBRI_web has 10 products" in message
+        assert "(10 in all)" in message
+        # the first eight in directory order are named, the rest elided
+        named = [label for label in labels if f"'{label}'" in message]
+        assert named == sorted(labels)[:8]
+        assert "IsochroneGrid.from_paths" in message
+        # with eight or fewer the list is complete and nothing is elided
+        for label in sorted(labels)[5:]:
+            shutil.rmtree(root / "parsec" / "v1.2S_COLIBRI_web" / label)
+        db = open_database(root)
+        with pytest.raises(ValueError, match="has 5 products") as excinfo:
+            db.product("parsec/v1.2S_COLIBRI_web")
+        message = str(excinfo.value)
+        assert "in all" not in message
+        assert all(f"'{label}'" in message for label in sorted(labels)[:5])
 
     def test_missing_release_lists_present_products(self, fake_env):
         session, db_path = fake_env

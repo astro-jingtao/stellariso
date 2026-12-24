@@ -152,6 +152,13 @@ class ProductRecord:
         return self.manifest["release"]
 
     @property
+    def collection(self) -> str:
+        """The product's collection directory: the level between the family
+        directory and the product (``1.2`` in ``mist/1.2/...``, the set key
+        ``v1.2S_COLIBRI_web`` in ``parsec/v1.2S_COLIBRI_web/...``)."""
+        return self.directory.parent.name
+
+    @property
     def label(self) -> str:
         """The product's label within the release (from its MANIFEST)."""
         return self.manifest["label"]
@@ -196,23 +203,37 @@ class Database:
         return self._products
 
     def products_for(self, family: str, release: str | None = None) -> tuple[ProductRecord, ...]:
-        """The products of one family, optionally narrowed to one release."""
+        """The products of one family, narrowed to one release or to one
+        collection directory (the set key, as in ``parsec/v1.2S_COLIBRI_web``)."""
         return tuple(
             p
             for p in self._products
-            if p.family == family and (release is None or p.release == release)
+            if p.family == family and (release is None or release in (p.release, p.collection))
         )
 
-    def grid(
-        self,
-        model: str,
-        label: str | None = None,
-    ) -> IsochroneGrid:
-        """Open one product as a grid.
+    def product(self, model: str, label: str | None = None) -> ProductRecord:
+        """The one product a model spec selects.
 
-        ``model`` is version-qualified (``"mist/1.2"``). When a release
-        publishes several products (rotation sets, column variants),
-        ``label`` picks one; without ``label`` the choice must be unique.
+        ``model`` is ``family/release`` (``"mist/1.2"``) or ``family/collection``
+        (``"parsec/v1.2S_COLIBRI_web"``): a family whose release strings are
+        long or absent — PARSEC's are its file headers' echo, and ``unknown``
+        for sets whose files carry none — is addressed by its collection
+        directory, the set key. When a release publishes several products
+        (rotation sets, metallicities), ``label`` picks one; without
+        ``label`` the choice must be unique.
+
+        Parameters
+        ----------
+        model : str
+            The version-qualified model: ``family/release`` or the family's
+            collection directory.
+        label : str or None, optional
+            The product's label within the release or collection.
+
+        Returns
+        -------
+        ProductRecord
+            The selected product directory and its manifest.
         """
         family, release = parse_model_spec(model)
         if release is None:
@@ -231,11 +252,29 @@ class Database:
                     f"available: {[p.label for p in self.products_for(family, release)]}"
                 )
         if len(candidates) > 1:
+            shown = [p.label for p in candidates[:8]]
+            more = f", ... ({len(candidates)} in all)" if len(candidates) > 8 else ""
             raise ValueError(
                 f"{family}/{release} has {len(candidates)} products; pin one "
-                f"of {[p.label for p in candidates]} with label="
+                f"of {shown}{more} with label= (a grid over several of them "
+                "is built from their files, IsochroneGrid.from_paths)"
             )
-        record = candidates[0]
+        return candidates[0]
+
+    def grid(
+        self,
+        model: str,
+        label: str | None = None,
+    ) -> IsochroneGrid:
+        """Open one product as a grid.
+
+        ``model`` is ``family/release`` or ``family/collection`` (see
+        :meth:`product`). When a release publishes several products (rotation
+        sets, metallicities), ``label`` picks one; without ``label`` the
+        choice must be unique.
+        """
+        family, _ = parse_model_spec(model)
+        record = self.product(model, label=label)
         self._ensure_extracted(record)
         return IsochroneGrid.from_directory(family, record.directory)
 
@@ -297,8 +336,9 @@ class Database:
         return "\n".join(lines)
 
     def provenance(self, model: str, label: str | None = None) -> Provenance:
-        """The acquisition provenance of one product."""
-        record = self._single_record(model, label)
+        """The acquisition provenance of the one product ``model`` selects
+        (``family/release`` or ``family/collection``, see :meth:`product`)."""
+        record = self.product(model, label=label)
         m = record.manifest
         return Provenance(
             data_sources=(
@@ -312,21 +352,6 @@ class Database:
             ),
             scientific_references=references(record.family),
         )
-
-    def _single_record(self, model: str, label: str | None) -> ProductRecord:
-        family, release = parse_model_spec(model)
-        if release is None:
-            raise ValueError(f"model must be version-qualified, e.g. 'mist/1.2'; got {model!r}")
-        candidates = self.products_for(family, release)
-        if label is not None:
-            candidates = tuple(p for p in candidates if p.label == label)
-        if len(candidates) != 1:
-            raise ValueError(
-                f"expected exactly one product for {model!r}"
-                + (f" label={label!r}" if label else "")
-                + f"; found {len(candidates)}"
-            )
-        return candidates[0]
 
 
 def open_database(database: str | Path) -> Database:

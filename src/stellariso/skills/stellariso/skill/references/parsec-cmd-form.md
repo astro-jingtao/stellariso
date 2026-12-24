@@ -73,7 +73,36 @@ parsec = stellariso.construct("parsec/v1.2S +  COLIBRI S_37 + S_35 + PR16", path
 
 The release string is whatever the files state about themselves;
 discover it with `stellariso.open_grid(path).identity.release` and
-construct with `"parsec/" + that release`.
+construct with `"parsec/" + that release`. From a database the set's
+collection directory (the set key) names the same products and spares
+the long chain: `construct("parsec/v1.2S_COLIBRI_web", database=db,
+label="mh_p0.0")` — a set holds one product per composition and
+physics variant, so `label=` picks one; a grid over several is built
+from their files (`IsochroneGrid.from_paths("parsec", paths)`).
+
+## What each set's tables contain
+
+Verified on the archived tables (the full statement is in the
+repository's `docs/data-sources.md`):
+
+- The release is stated in one of two header sentences:
+  `# isochrones based on PARSEC release <chain>` (the COLIBRI chains
+  and v2.0) or `# PARSEC isochrones, release v1.0 (Bressan et al.
+  2012)` (the v1.0 and v1.1 sets — their releases are `v1.0` and
+  `v1.1`).
+- TP-AGB and post-AGB rows (labels 8 and 9) exist in the four COLIBRI
+  chains only. `v2.0`, `v1.2S_no_colibri`, `v1.1` and `v1.0` end on
+  the early AGB: v2.0 publishes the period and `Mloss` columns but no
+  TP-AGB rows for them to describe (COLIBRI is a v1.2S-only option).
+- The phase labels of the v1.0 and v1.1 tables do not follow the CMD
+  scheme: main-sequence rows carry 0 (pre-main-sequence), and from
+  log age about 7.4 to 9.2 every isochrone is label-0 rows only.
+  Reading such a table warns (`PhaseMappingWarning`); the unified
+  `phase` repeats the source's labels. Do not use these two sets for
+  phase-resolved work.
+- v2.0 log-age tables above 50 MB are served gzipped under the plain
+  `output.dat` name and stored as served; the reader detects gzip by
+  content.
 
 ## Politeness and scale
 

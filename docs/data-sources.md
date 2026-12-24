@@ -123,6 +123,78 @@ The PARSEC track archives are out of scope: isochrones are acquired as
 the model team's own form computes them, which is closer to the
 published product than any local reconstruction from tracks.
 
+### What each track set's tables state and contain
+
+Verified 2026-12-25 on the mirrored tables of every fetch-stage product
+(471 products, 942 tables; `output.dat` is the log-age table,
+`output_linear.dat` the linear-age one).
+
+**The release.** Every table's header states its release in one of two
+sentences: `# isochrones based on PARSEC release <chain>` — the four
+COLIBRI chains and v2.0, where the release is the whole chain as printed
+(`v1.2S +  COLIBRI S_37 + S_35 + PR16`, `v1.2S + COLIBRI release PR16,
+as in Marigo et al. 2017`, `v2.0`) — or `# PARSEC isochrones, release
+v1.0 (Bressan et al. 2012)` — the v1.0 and v1.1 sets, where the version
+alone is the release (`v1.0`, `v1.1`). The reader takes the release from
+that sentence, every MANIFEST records it, and a fetched table is refused
+unless its header carries its set's sentence. A product is addressed by
+its release (`parsec/v2.0`) or by its set key — the collection
+directory, `parsec/v1.2S_COLIBRI_web` — the form to use for the long
+chain strings; both name the same products (`db.products_for`). One set
+holds one product per composition and per value of the other axes, so
+`db.grid("parsec/<release or set key>", label="mh_p0.0")` opens one
+product; a grid over several products is built from their files
+(`IsochroneGrid.from_paths("parsec", paths)`, or `construct(...,
+paths=[...])`).
+
+**Columns.** 17 for the three reduced sets `v1.2S_no_colibri`, `v1.1`
+and `v1.0` (`Zini` through `label`, then `mbolmag` and the LSST ugrizY
+magnitudes: no TP-AGB or period columns); 34 for `S_35`, `S_07` and
+`PR16` and 36 for the web chain (`McoreTP`, `C_O`, `period0`–`period4`,
+`pmode`, `Mloss`, `tau1m`, surface and central abundances, then
+`mbolmag` and one photometric system); 219 for v2.0 (the same physical
+columns plus the rotation quantities `Teff0`, `omega`, `angvel`,
+`vtaneq`, `angmom`, `Rpol`, `Req`, and the UBVRIJHK photometry in
+magnitude and intensity forms).
+
+**Phase content.** The sets without COLIBRI — `v2.0`,
+`v1.2S_no_colibri`, `v1.1`, `v1.0` — carry labels 0–7 only: no table of
+these sets holds a TP-AGB (8) or a post-AGB (9) row, and their
+isochrones end on the early AGB. v2.0 publishes the period, `pmode`,
+`Mloss` and `tau1m` columns but no TP-AGB rows for them to describe:
+COLIBRI is a v1.2S-only option of the form, so v2.0 goes with
+`track_colibri=no`. TP-AGB and post-AGB rows exist in the four COLIBRI
+chains only (labels 0–9).
+
+**The phase labels of v1.0 and v1.1.** The `label` column of these two
+sets does not follow the CMD scheme (the stage table in
+[parsec/cmd-form.md](parsec/cmd-form.md)), on every archived table: at
+every age the main-sequence rows of low and intermediate mass carry 0
+(pre-main-sequence) instead of 1; from log(age/yr) ≈ 7.4 to ≈ 9.2 (the
+edges vary with the set and the composition: 7.40–7.48 to 9.06–9.22)
+every isochrone consists of label-0 rows only — 81 to 92 of the 177
+isochrones of a table — although its rows run from the lowest mass
+through the giants (up to 9.5 Msun at the youngest of these ages); at
+older ages only label 4 (core helium burning) appears beside 0. The
+isochrones' structure (masses, luminosities, gravities) is that of a
+complete isochrone up to the early AGB. stellariso keeps the labels
+verbatim and the unified `phase` repeats them; reading a v1.0 or v1.1
+table warns (`PhaseMappingWarning`) and the set's provenance carries
+the statement. The same two sets are marked unavailable on the form
+(stated 2026-12-03); the archived tables were computed on 2026-10-17.
+
+**Young ages.** In the linear-age tables of every set (10⁵ to
+4.0×10⁶ yr) the youngest isochrones, those below about 6 Myr, carry
+label 0 on every row, the most massive stars included (343 Msun on the
+3 Myr isochrone of the web set): the source's labels, kept as printed.
+
+**Gzip.** The server gzips every output above 50 MB whatever
+`output_gzip` says, under the plain `output.dat` name: all 297 archived
+v2.0 log-age tables are gzip files (4.97 GB as stored) and every other
+table is plain. A table is stored exactly as served, its MANIFEST
+records the sha256 of the stored bytes, and the reader detects gzip by
+content.
+
 ### TLS note
 
 `stev.oapd.inaf.it` serves HTTPS with a ZeroSSL certificate whose

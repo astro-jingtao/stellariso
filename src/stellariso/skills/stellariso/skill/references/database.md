@@ -57,10 +57,26 @@ mist = stellariso.construct("mist/1.2", database=db, label="vvcrit0.4_full_isos"
 db.describe()  # human summary
 db.provenance("mist/1.2")  # full provenance object
 padova = stellariso.construct("padova/1994", database=db, label="vizier_tables")
+db.product("parsec/v1.2S_COLIBRI_web", label="mh_p0.0")  # one ProductRecord
+parsec = stellariso.construct("parsec/v1.2S_COLIBRI_web", database=db, label="mh_p0.0")
 ```
 
-`model` is version-qualified; when a release holds several products,
-`label=` picks one (the alternative labels are listed on ambiguity).
+`model` is `family/release` (`"mist/1.2"`, `"parsec/v2.0"`) or
+`family/<collection>` — the collection directory, which for PARSEC is
+the set key (`"parsec/v1.2S_COLIBRI_web"`). Both name the same
+products; the collection form spares you the long chain a PARSEC
+release string is (`"parsec/v1.2S +  COLIBRI S_37 + S_35 + PR16"`).
+When a release or collection holds several products, `label=` picks
+one (the refusal names the first labels and the count). A PARSEC set
+holds one product per composition and physics variant: a grid over
+several of them is built from their files
+(`IsochroneGrid.from_paths("parsec", paths)`).
+
+A product's MANIFEST records the release its files state. One that
+records another release than the current design (written before a
+set's release identity changed) is reported by the scan under the
+product and is rewritten by the next build pass, which fetches nothing
+for it; `construct` refuses the disagreement until then.
 
 ## What a database contains
 

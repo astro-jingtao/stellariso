@@ -285,7 +285,9 @@ def construct(
     Parameters
     ----------
     model : str
-        Version-qualified: ``"mist/1.2"``, ``"parsec/v1.2S+COLIBRI PR16"``.
+        Version-qualified: ``"mist/1.2"``, or the family's collection
+        directory when its release strings are long or absent (PARSEC:
+        ``"parsec/v1.2S_COLIBRI_web"``).
     paths : str or pathlib.Path or iterable of (str or pathlib.Path) or None, optional
         Files or directories of the product that you hold; not together
         with ``database``.
@@ -312,6 +314,9 @@ def construct(
         if paths is not None:
             raise ValueError("pass either paths= or database=, not both")
         db = database if isinstance(database, Database) else open_database(database)
+        # the product's manifest states the release the files must state;
+        # the spec itself may name the collection instead
+        release = db.product(model, label=label).release
         grid = db.grid(model, label=label)
         obj = cls(grid.sets)
     else:

@@ -131,7 +131,20 @@ parsec_iso = stellariso.construct(
     "parsec/v1.2S +  COLIBRI S_37 + S_35 + PR16", paths=["path/to/output1.dat"]
 )
 parsec_iso.get_logg(mass=0.8, log_age=9.0)
+
+# from a database: a PARSEC set is many products (one per composition
+# and physics variant). The model spec names the set by its release or by
+# its collection directory — the form to use for the long chain strings
+# — and label= picks the product.
+db = stellariso.open_database("path/to/database")
+parsec = stellariso.construct("parsec/v1.2S_COLIBRI_web", database=db, label="mh_p0.0")
 ```
+
+What the sets contain differs: TP-AGB and post-AGB rows exist in the
+four COLIBRI chains only — `v2.0`, `v1.2S_no_colibri`, `v1.1` and `v1.0`
+end on the early AGB — and the phase labels of the v1.0 and v1.1 tables
+are unreliable (reading them warns). [docs/data-sources.md](docs/data-sources.md)
+states it per set.
 
 The CLI form of fetching, for use outside Python:
 

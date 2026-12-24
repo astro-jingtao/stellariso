@@ -19,12 +19,18 @@ mist = stellariso.construct("mist/1.2", database=db, label="vvcrit0.4_full_isos"
 - Exactly one of `paths=` or `database=`; passing both raises.
 - `paths` accepts one path or an iterable of files and directories.
 - `database` accepts a path or an open `Database`; when a release
-  publishes several products (MIST rotation or column variants),
-  `label=` picks one — leaving it off with several candidates raises
-  and lists the available labels.
+  publishes several products (MIST rotation or column variants, PARSEC
+  compositions), `label=` picks one — leaving it off with several
+  candidates raises and lists the available labels.
 - Discover a PARSEC release string by opening a table you hold:
   `stellariso.open_grid(path).identity.release`, then construct with
-  `"parsec/" + that release`.
+  `"parsec/" + that release`. From a database, the set's collection
+  directory names the same products:
+  `construct("parsec/v1.2S_COLIBRI_web", database=db, label="mh_p0.0")`.
+- PARSEC v1.0 and v1.1 tables state phase labels that do not follow the
+  CMD scheme: reading them warns (`PhaseMappingWarning`) and `get_phase`
+  repeats the source's labels — what each set's tables contain is in
+  references/parsec-cmd-form.md.
 - `construct("mist")` without data raises by design (Hard Rule R4):
   MIST data is never fetched on demand — nor is Padova's (static VizieR
   archive files; build a database or hold the files).
